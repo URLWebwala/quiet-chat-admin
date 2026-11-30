@@ -2062,9 +2062,39 @@ export default function App() {
                 </button>
               </div>
 
-              {feedPosts.length > 0 ? (
+              {(feedPosts.length > 0
+                ? feedPosts
+                : [
+                    {
+                      _id: 'default-1',
+                      hostSlug: HOST_SLUG,
+                      title: `${modelProfile.location ? modelProfile.location.split(',')[0] : 'Bangalore'} Nights & Quiet Moments ✨`,
+                      description:
+                        'Sometimes the best evenings are the unhurried ones. Caught between cozy lights, good music, and endless thoughts.',
+                      mediaUrl: modelProfile.avatar || SHANAYA_AVATAR,
+                      type: 'photo' as const,
+                      createdAt: new Date().toISOString(),
+                    },
+                  ]
+              ).length > 0 && (
                 <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-                  {feedPosts.slice(0, 6).map((post) => {
+                  {(feedPosts.length > 0
+                    ? feedPosts
+                    : [
+                        {
+                          _id: 'default-1',
+                          hostSlug: HOST_SLUG,
+                          title: `${modelProfile.location ? modelProfile.location.split(',')[0] : 'Bangalore'} Nights & Quiet Moments ✨`,
+                          description:
+                            'Sometimes the best evenings are the unhurried ones. Caught between cozy lights, good music, and endless thoughts.',
+                          mediaUrl: modelProfile.avatar || SHANAYA_AVATAR,
+                          type: 'photo' as const,
+                          createdAt: new Date().toISOString(),
+                        },
+                      ]
+                  )
+                    .slice(0, 6)
+                    .map((post) => {
                     const mediaList = getPostMediaList(post);
                     const rawUrl = mediaList[0] || post.mediaUrl || '';
                     const resolvedMedia = resolvePostMedia(rawUrl);
@@ -2133,10 +2163,6 @@ export default function App() {
                       </div>
                     );
                   })}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-white/10 bg-charcoal/40 p-6 text-center text-xs text-[#99899c]">
-                  New reels & moments update ho rahe hain. Discover tab me jaake check karein!
                 </div>
               )}
             </div>
