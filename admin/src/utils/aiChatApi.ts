@@ -579,7 +579,14 @@ export const deleteAiHost = async (hostId: string): Promise<boolean> => {
 };
 
 export const saveHostMedia = async (mediaData: {
+  hostId?: string;
   name: string;
+  surname?: string;
+  age?: number;
+  home_place?: string;
+  tagline?: string;
+  bio?: string;
+  occupation?: string;
   image?: string;
   photoGallery?: string[];
   video?: string | null;

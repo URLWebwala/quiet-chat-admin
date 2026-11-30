@@ -557,16 +557,93 @@ exports.getWallet = async (req, res) => {
  * 8. Get current rates and welcome bonus policy
  * GET /api/host-user/rates (Public)
  */
+exports.getModelInfo = async (req, res) => {
+  try {
+    const { hostSlug = "shanaya-prototype" } = req.query || {};
+    const cleanSlug = hostSlug.toLowerCase().trim();
+    const firstPart = cleanSlug.split("-")[0]; // "shanaya"
+
+    // 1. Look up MongoDB Host
+    const hostDoc = await Host.findOne({
+      $or: [
+        { slug: cleanSlug },
+        { name: { $regex: new RegExp(`^${firstPart}`, "i") } },
+      ],
+      isFake: true,
+    }).lean();
+
+    // 2. Try fetching AI persona from Python FastAPI service
+    let aiPersona = null;
+    try {
+      const { createAIHeaders, DATING_AI_BASE_URL } = require("../util/aiConfig");
+      const axios = require("axios");
+      const headers = createAIHeaders("GET", "/api/hosts");
+      const aiRes = await axios.get(`${DATING_AI_BASE_URL}/api/hosts`, { headers, timeout: 3000 });
+      if (Array.isArray(aiRes.data)) {
+        aiPersona = aiRes.data.find(
+          (h) => (h.name || "").toLowerCase().includes(firstPart) || (h.slug || "").toLowerCase().includes(firstPart)
+        );
+      }
+    } catch (aiErr) {
+      // Python AI service fallback
+    }
+
+    const name = aiPersona?.name || hostDoc?.name || "Shanaya";
+    const surname = aiPersona?.surname || hostDoc?.surname || "";
+    const fullName = [name, surname].filter(Boolean).join(" ");
+    const age = aiPersona?.age || hostDoc?.age || 25;
+    const location = aiPersona?.home_place || hostDoc?.whereFrom || "Bengaluru";
+    const tagline = aiPersona?.tagline || hostDoc?.openingLine || "A safe space to unwind. You did your best today.";
+    const bio =
+      aiPersona?.bio ||
+      hostDoc?.bio ||
+      "Late night intimate baatein, curious stories aur private moments — judiye seedhe Shanaya ke sath bina kisi judgement ke.";
+    const flavor = aiPersona?.flavor || hostDoc?.flavor || "Playful & Teasing";
+    const chatRate = hostDoc?.chatRate !== undefined ? hostDoc.chatRate : (aiPersona?.chatRate ?? 1);
+
+    // Resolve avatar URL
+    const rawImage = hostDoc?.image || aiPersona?.avatar_url || aiPersona?.image || "storage/1788543557169.jpg";
+    let avatarUrl = rawImage;
+    if (avatarUrl && !avatarUrl.startsWith("http") && !avatarUrl.startsWith("//")) {
+      avatarUrl = `https://admin.quietchat.in/${avatarUrl.replace(/^\/+/, "")}`;
+    }
+
+    return res.status(200).json({
+      status: true,
+      model: {
+        id: hostDoc?._id || aiPersona?.id || "shanaya-prototype",
+        name,
+        surname,
+        fullName,
+        age,
+        location,
+        tagline,
+        bio,
+        flavor,
+        avatar: avatarUrl,
+        chatRate,
+        gender: aiPersona?.gender || hostDoc?.gender || "female",
+      },
+    });
+  } catch (error) {
+    console.error("getModelInfo error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  }
+};
+
 exports.getRates = async (req, res) => {
   try {
     const settings = await getSettingsConfig();
     const { hostSlug } = req.query || {};
 
     let chatCreditRate = settings.aiModelChatCreditRate !== undefined ? Number(settings.aiModelChatCreditRate) : 5;
-    if (hostSlug) {
-      const cleanSlug = hostSlug.toLowerCase().trim();
-      const firstPart = cleanSlug.split("-")[0];
-      const hostDoc = await Host.findOne({
+    let hostDoc = null;
+    let aiPersona = null;
+    const cleanSlug = (hostSlug || "shanaya-prototype").toLowerCase().trim();
+    const firstPart = cleanSlug.split("-")[0];
+
+    try {
+      hostDoc = await Host.findOne({
         $or: [
           { slug: cleanSlug },
           { name: { $regex: new RegExp(`^${firstPart}`, "i") } },
@@ -576,6 +653,36 @@ exports.getRates = async (req, res) => {
       if (hostDoc && hostDoc.chatRate !== undefined && hostDoc.chatRate !== null) {
         chatCreditRate = Math.max(0, parseInt(hostDoc.chatRate, 10));
       }
+    } catch (e) {}
+
+    try {
+      const { createAIHeaders, DATING_AI_BASE_URL } = require("../util/aiConfig");
+      const axios = require("axios");
+      const headers = createAIHeaders("GET", "/api/hosts");
+      const aiRes = await axios.get(`${DATING_AI_BASE_URL}/api/hosts`, { headers, timeout: 3000 });
+      if (Array.isArray(aiRes.data)) {
+        aiPersona = aiRes.data.find(
+          (h) => (h.name || "").toLowerCase().includes(firstPart) || (h.slug || "").toLowerCase().includes(firstPart)
+        );
+      }
+    } catch (aiErr) {}
+
+    const name = aiPersona?.name || hostDoc?.name || "Shanaya";
+    const surname = aiPersona?.surname || hostDoc?.surname || "";
+    const fullName = [name, surname].filter(Boolean).join(" ");
+    const age = aiPersona?.age || hostDoc?.age || 25;
+    const location = aiPersona?.home_place || hostDoc?.whereFrom || "Bengaluru";
+    const tagline = aiPersona?.tagline || hostDoc?.openingLine || "A safe space to unwind. You did your best today.";
+    const bio =
+      aiPersona?.bio ||
+      hostDoc?.bio ||
+      "Late night intimate baatein, curious stories aur private moments — judiye seedhe Shanaya ke sath bina kisi judgement ke.";
+    const flavor = aiPersona?.flavor || hostDoc?.flavor || "Playful & Teasing";
+
+    const rawImage = hostDoc?.image || aiPersona?.avatar_url || aiPersona?.image || "storage/1788543557169.jpg";
+    let avatarUrl = rawImage;
+    if (avatarUrl && !avatarUrl.startsWith("http") && !avatarUrl.startsWith("//")) {
+      avatarUrl = `https://admin.quietchat.in/${avatarUrl.replace(/^\/+/, "")}`;
     }
 
     return res.status(200).json({
@@ -586,6 +693,20 @@ exports.getRates = async (req, res) => {
       exclusivePhotoRate: settings.aiModelExclusivePhotoRate !== undefined ? Number(settings.aiModelExclusivePhotoRate) : 20,
       exclusiveVideoRate: settings.aiModelExclusiveVideoRate !== undefined ? Number(settings.aiModelExclusiveVideoRate) : 50,
       discoverFree: true, // Always free
+      model: {
+        id: hostDoc?._id || aiPersona?.id || "shanaya-prototype",
+        name,
+        surname,
+        fullName,
+        age,
+        location,
+        tagline,
+        bio,
+        flavor,
+        avatar: avatarUrl,
+        chatRate: chatCreditRate,
+        gender: aiPersona?.gender || hostDoc?.gender || "female",
+      },
     });
   } catch (error) {
     return res.status(500).json({ status: false, message: error.message });

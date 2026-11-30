@@ -2282,10 +2282,43 @@ exports.getAiHostsWithMedia = async (req, res) => {
 
 exports.saveHostMedia = async (req, res) => {
   try {
-    const { name, image, photoGallery, video, gender, chatRate, flavor, rating, helpedCount } = req.body;
+    const {
+      hostId,
+      name,
+      surname,
+      age,
+      home_place,
+      tagline,
+      bio,
+      occupation,
+      image,
+      photoGallery,
+      video,
+      gender,
+      chatRate,
+      flavor,
+      rating,
+      helpedCount,
+    } = req.body;
     if (!name) return res.status(200).json({ status: false, message: "Name is required" });
 
-    let host = await Host.findOne({ name: { $regex: new RegExp(`^${name}$`, "i") }, isFake: true });
+    const mongoose = require("mongoose");
+    let host = null;
+    if (hostId && mongoose.Types.ObjectId.isValid(hostId)) {
+      host = await Host.findById(hostId);
+    }
+    if (!host) {
+      // Look up by exact name, or first word of name (e.g. "Shanaya")
+      const firstName = String(name).trim().split(" ")[0];
+      host = await Host.findOne({
+        $or: [
+          { name: { $regex: new RegExp(`^${name.trim()}$`, "i") } },
+          { name: { $regex: new RegExp(`^${firstName}$`, "i") } },
+        ],
+        isFake: true,
+      });
+    }
+
     if (!host) {
       const uniqueId = await generateUniqueId();
       host = new Host({
@@ -2297,6 +2330,13 @@ exports.saveHostMedia = async (req, res) => {
       });
     }
 
+    host.name = name;
+    if (surname !== undefined) host.surname = surname;
+    if (age !== undefined && age !== null) host.age = Number(age);
+    if (home_place !== undefined) host.whereFrom = home_place;
+    if (tagline !== undefined) host.openingLine = tagline;
+    if (bio !== undefined) host.bio = bio;
+    if (occupation !== undefined) host.workOrStudy = occupation;
     if (image !== undefined) host.image = image;
     if (photoGallery !== undefined) host.photoGallery = photoGallery;
     if (video !== undefined) host.video = video;

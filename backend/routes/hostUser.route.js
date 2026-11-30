@@ -5,6 +5,7 @@ const { validateHostUserToken } = require("../middleware/validateHostUserToken.m
 
 // Public authentication & rates routes (per-host persona)
 route.get("/rates", hostUserController.getRates);
+route.get("/model-info", hostUserController.getModelInfo);
 route.post("/register", hostUserController.register);
 route.post("/login", hostUserController.login);
 

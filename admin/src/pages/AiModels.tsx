@@ -304,10 +304,10 @@ const AiModels = () => {
           ? `${baseURL}${avatarSrc}`
           : "/assets/images/female.png";
         return (
-          <div className="d-flex align-items-center gap-3">
+          <div className="d-flex align-items-center gap-3 py-1">
             <div
               className="position-relative rounded-circle overflow-hidden border shadow-sm flex-shrink-0"
-              style={{ width: "48px", height: "48px" }}
+              style={{ width: "56px", height: "56px" }}
             >
               <Image
                 src={resolvedSrc}
@@ -318,13 +318,13 @@ const AiModels = () => {
               />
             </div>
             <div>
-              <div className="fw-bold text-dark d-flex align-items-center gap-2">
+              <div className="fw-bold text-dark fs-15 d-flex align-items-center gap-2">
                 <span>{row.name} {row.surname || ""}</span>
-                {row.age && <small className="text-muted fw-normal">({row.age}y)</small>}
+                {row.age && <small className="text-muted fw-normal fs-13">({row.age}y)</small>}
               </div>
-              <small className="text-muted text-truncate d-block" style={{ maxWidth: "200px" }}>
-                {row.home_place || row.occupation || "Dedicated Model"}
-              </small>
+              <div className="text-muted text-truncate d-block fs-13 mt-0.5" style={{ maxWidth: "230px" }}>
+                {row.home_place || (row as any).whereFrom || row.occupation || "Dedicated Model"}
+              </div>
             </div>
           </div>
         );
@@ -333,15 +333,15 @@ const AiModels = () => {
     {
       Header: "GENDER / AGE",
       Cell: ({ row }: { row: AiHostPersona }) => (
-        <div>
+        <div className="py-1">
           <span
-            className={`badge rounded-pill px-3 py-1 fw-semibold ${
+            className={`badge rounded-pill px-3 py-1.5 fw-semibold fs-12 ${
               row.gender === "female" ? "bg-danger-subtle text-danger" : "bg-primary-subtle text-primary"
             }`}
           >
             {row.gender === "female" ? "Woman" : "Man"}
           </span>
-          <div className="small text-muted mt-1">{row.age ? `${row.age} yrs old` : "Age: N/A"}</div>
+          <div className="fs-13 text-muted mt-1">{row.age ? `${row.age} yrs old` : "Age: N/A"}</div>
         </div>
       ),
     },
@@ -350,9 +350,9 @@ const AiModels = () => {
       Cell: ({ row }: { row: AiHostPersona }) => {
         const style = getFlavorBadgeStyle(row.flavor);
         return (
-          <div>
+          <div className="py-1">
             <span
-              className="badge px-3 py-1 rounded-pill fw-semibold border"
+              className="badge px-3 py-1.5 rounded-pill fw-semibold border fs-12"
               style={{
                 backgroundColor: style.backgroundColor,
                 color: style.color,
@@ -362,9 +362,9 @@ const AiModels = () => {
               {row.flavor || "Sweet & Romantic"}
             </span>
             {row.tagline && (
-              <small className="text-muted d-block mt-1 fst-italic text-truncate" style={{ maxWidth: "220px" }}>
+              <div className="text-muted d-block mt-1 fst-italic text-truncate fs-13" style={{ maxWidth: "240px" }}>
                 “{row.tagline}”
-              </small>
+              </div>
             )}
           </div>
         );
@@ -376,12 +376,12 @@ const AiModels = () => {
         const photosCount = Array.isArray(row.photoGallery) ? row.photoGallery.length : 0;
         const hasVideo = !!row.video;
         return (
-          <div>
+          <div className="py-1">
             <div className="d-flex align-items-center gap-2">
-              <span className="badge bg-light text-dark border">
+              <span className="badge bg-light text-dark border px-3 py-1.5 fs-12">
                 📸 {photosCount > 0 ? `${photosCount} Photos` : "Avatar only"}
               </span>
-              {hasVideo && <span className="badge bg-success-subtle text-success">🎥 Video</span>}
+              {hasVideo && <span className="badge bg-success-subtle text-success px-3 py-1.5 fs-12">🎥 Video</span>}
             </div>
           </div>
         );
@@ -394,26 +394,26 @@ const AiModels = () => {
         const currentRate = row.chatRate ?? row.chat_rate ?? 5;
         if (isEditing) {
           return (
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex align-items-center gap-2 py-1">
               <input
                 type="number"
                 min="0"
                 max="500"
-                className="form-control form-control-sm text-center"
-                style={{ width: "70px" }}
+                className="form-control form-control-sm text-center fs-13 fw-bold"
+                style={{ width: "80px" }}
                 value={tempRate}
                 onChange={(e) => setTempRate(Number(e.target.value))}
               />
               <button
                 type="button"
-                className="btn btn-sm btn-success rounded-pill px-2"
+                className="btn btn-sm btn-success rounded-pill px-3 py-1"
                 onClick={() => handleSaveRate(row)}
               >
                 ✓
               </button>
               <button
                 type="button"
-                className="btn btn-sm btn-outline-secondary rounded-pill px-2"
+                className="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1"
                 onClick={() => setEditingRateId(null)}
               >
                 ✕
@@ -423,14 +423,14 @@ const AiModels = () => {
         }
         return (
           <div
-            className="d-inline-flex align-items-center gap-1 cursor-pointer bg-warning-subtle text-warning-emphasis px-3 py-1 rounded-pill fw-semibold border border-warning-subtle"
+            className="d-inline-flex align-items-center gap-1.5 cursor-pointer bg-warning-subtle text-warning-emphasis px-3 py-1.5 rounded-pill fw-semibold border border-warning-subtle fs-13"
             onClick={() => {
               setEditingRateId(row.id || row._id || null);
               setTempRate(currentRate);
             }}
             title="Click to edit credit cost per message"
           >
-            <FaCoins className="text-warning" />
+            <FaCoins className="text-warning fs-14" />
             <span>{currentRate} credits/msg</span>
           </div>
         );
@@ -448,12 +448,12 @@ const AiModels = () => {
     {
       Header: "ACTIONS",
       Cell: ({ row }: { row: AiHostPersona }) => (
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex align-items-center gap-2 py-1">
           {/* Chat Now */}
           <button
             type="button"
             onClick={() => router.push(`/AiChat?hostId=${row.id}`)}
-            className="btn btn-sm btn-primary rounded-pill px-3 py-1 d-flex align-items-center gap-1 shadow-sm text-nowrap"
+            className="btn btn-sm btn-primary rounded-pill px-3 py-1.5 d-flex align-items-center gap-1.5 shadow-sm text-nowrap fs-13 fw-semibold"
             title="Open test chat with this model"
           >
             <FaComments /> Chat
@@ -463,7 +463,7 @@ const AiModels = () => {
           <button
             type="button"
             onClick={() => setQaHost(row)}
-            className="btn btn-sm btn-outline-info rounded-pill px-2 py-1 text-nowrap"
+            className="btn btn-sm btn-outline-info rounded-pill px-2.5 py-1.5 text-nowrap fs-13 fw-semibold"
             title="Run QA Benchmark test scenarios"
           >
             <FaCheckCircle className="me-1" /> QA
@@ -473,8 +473,8 @@ const AiModels = () => {
           <button
             type="button"
             onClick={() => router.push(`/AddAiModel?id=${row.id}`)}
-            className="btn btn-sm btn-outline-secondary rounded-circle p-2 d-flex align-items-center justify-content-center"
-            style={{ width: "32px", height: "32px" }}
+            className="btn btn-sm btn-outline-secondary rounded-circle d-flex align-items-center justify-content-center shadow-xs"
+            style={{ width: "36px", height: "36px", fontSize: "14px" }}
             title="Edit AI Model"
           >
             ✏️
@@ -484,8 +484,8 @@ const AiModels = () => {
           <button
             type="button"
             onClick={() => handleDelete(row)}
-            className="btn btn-sm btn-outline-danger rounded-circle p-2 d-flex align-items-center justify-content-center"
-            style={{ width: "32px", height: "32px" }}
+            className="btn btn-sm btn-outline-danger rounded-circle d-flex align-items-center justify-content-center shadow-xs"
+            style={{ width: "36px", height: "36px", fontSize: "14px" }}
             title="Delete AI Model"
           >
             🗑️

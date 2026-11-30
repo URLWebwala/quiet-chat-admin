@@ -289,6 +289,32 @@ export default function App() {
   const [pendingPlan, setPendingPlan] = useState<any | null>(null);
   const [payPalModalData, setPayPalModalData] = useState<any | null>(null);
 
+  // Dynamic AI Model Persona Profile from Admin
+  const [modelProfile, setModelProfile] = useState<{
+    id?: string;
+    name: string;
+    surname?: string;
+    fullName: string;
+    age: number;
+    location: string;
+    tagline: string;
+    bio: string;
+    flavor: string;
+    avatar: string;
+    chatRate: number;
+  }>({
+    name: 'Shanaya',
+    surname: 'Mehra',
+    fullName: 'Shanaya Mehra',
+    age: 25,
+    location: 'Indiranagar, Bengaluru',
+    tagline: 'A safe space to unwind. You did your best today.',
+    bio: 'Late night intimate baatein, curious stories aur private moments — judiye seedhe Shanaya ke sath bina kisi judgement ke.',
+    flavor: 'Playful & Teasing',
+    avatar: 'https://admin.quietchat.in/storage/1795943788261.png',
+    chatRate: 1,
+  });
+
   // Chat Messages State
   const [messages, setMessages] = useState<Msg[]>([
     { id: 1, who: 'shanaya', text: 'Hey, you. ✨ What kind of evening are we creating today?' },
@@ -1101,14 +1127,42 @@ export default function App() {
         setRates({
           freeCreditsEnabled: res.data.freeCreditsEnabled !== false,
           welcomeFreeCredits: Number(res.data.welcomeFreeCredits) || 100,
-          chatCreditRate: Number(res.data.chatCreditRate) || 5,
+          chatCreditRate: Number(res.data.chatCreditRate) || 1,
           exclusivePhotoRate: Number(res.data.exclusivePhotoRate) || 20,
           exclusiveVideoRate: Number(res.data.exclusiveVideoRate) || 50,
           discoverFree: true,
         });
+        if (res.data.model) {
+          setModelProfile((prev) => ({
+            ...prev,
+            ...res.data.model,
+            avatar: res.data.model.avatar || prev.avatar,
+          }));
+          try {
+            localStorage.setItem('shanaya_model_profile', JSON.stringify(res.data.model));
+          } catch (e) {}
+        }
       }
     } catch (e) {
       console.warn('Failed to load rates:', e);
+    }
+  };
+
+  const fetchModelProfile = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/api/model-user/model-info?hostSlug=${HOST_SLUG}`);
+      if (res.data?.status && res.data.model) {
+        setModelProfile((prev) => ({
+          ...prev,
+          ...res.data.model,
+          avatar: res.data.model.avatar || prev.avatar,
+        }));
+        try {
+          localStorage.setItem('shanaya_model_profile', JSON.stringify(res.data.model));
+        } catch (e) {}
+      }
+    } catch (e) {
+      console.warn('Failed to load model profile:', e);
     }
   };
 
@@ -1146,7 +1200,15 @@ export default function App() {
     fetchExclusivePosts();
     fetchCreditPlans();
     fetchRates();
+    fetchModelProfile();
     fetchPaymentConfig();
+    try {
+      const cachedProfile = localStorage.getItem('shanaya_model_profile');
+      if (cachedProfile) {
+        const parsed = JSON.parse(cachedProfile);
+        if (parsed?.name) setModelProfile((prev) => ({ ...prev, ...parsed }));
+      }
+    } catch (e) {}
     try {
       const raw = localStorage.getItem('shanaya-demo-v1');
       if (raw) setSaved({ ...initial, ...JSON.parse(raw) });
@@ -1189,6 +1251,12 @@ export default function App() {
       syncLikesFromPosts(allPosts, user);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined' && modelProfile.fullName) {
+      document.title = `${modelProfile.fullName} — Your Private World`;
+    }
+  }, [modelProfile]);
 
   useEffect(() => {
     if (ready) localStorage.setItem('shanaya-demo-v1', JSON.stringify(saved));
@@ -1640,13 +1708,13 @@ export default function App() {
         <button onClick={() => navigate('home')} className="mb-8 text-left">
           <div className="flex items-center gap-3">
             <img
-              src={SHANAYA_AVATAR}
-              alt="Shanaya"
+              src={modelProfile.avatar || SHANAYA_AVATAR}
+              alt={modelProfile.name || 'Shanaya'}
               className="h-10 w-10 rounded-full border border-rose/40 object-cover shadow-sm"
             />
             <div>
               <div className="font-serif text-3xl font-semibold tracking-wide">
-                Shanaya<span className="text-rose">.</span>
+                {modelProfile.name || 'Shanaya'}<span className="text-rose">.</span>
               </div>
               <p className="text-[10px] tracking-[.18em] text-blush/70">YOUR PRIVATE WORLD</p>
             </div>
@@ -1716,7 +1784,9 @@ export default function App() {
               Exclusive conversations, moments, and stories — just for you.
             </p>
           </div>
-          <p className="mt-4 text-center text-[10px] text-[#8f8292]">SHANAYA JOSHI · 25Y · BENGALURU</p>
+          <p className="mt-4 text-center text-[10px] text-[#8f8292] uppercase">
+            {modelProfile.fullName || 'Shanaya Mehra'} · {modelProfile.age || 25}Y · {modelProfile.location || 'Bengaluru'}
+          </p>
         </div>
       </aside>
 
@@ -1791,15 +1861,15 @@ export default function App() {
               <div className="flex items-center gap-3">
                 <div className="relative flex-shrink-0">
                   <img
-                    src={SHANAYA_AVATAR}
-                    alt="Shanaya"
+                    src={modelProfile.avatar || SHANAYA_AVATAR}
+                    alt={modelProfile.fullName || 'Shanaya'}
                     className="h-10 w-10 rounded-full border border-rose/50 object-cover shadow"
                   />
                   <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#211a28] bg-emerald-400" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold tracking-wide text-ivory">Shanaya Joshi</span>
+                    <span className="text-xs font-semibold tracking-wide text-ivory">{modelProfile.fullName || 'Shanaya Mehra'}</span>
                     <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                       Online Now
@@ -1807,7 +1877,7 @@ export default function App() {
                   </div>
                   <p className="text-xs text-[#c9b9c8]">
                     <MapPin size={11} className="inline text-rose mr-1" />
-                    Bengaluru · <span className="italic">"Coffee ke sath baithi hoon, aao kuch baatein karein... ☕️✨"</span>
+                    {modelProfile.location || 'Bengaluru'} · <span className="italic">"{modelProfile.tagline || 'Coffee ke sath baithi hoon, aao kuch baatein karein... ☕️✨'}"</span>
                   </p>
                 </div>
               </div>
@@ -1841,8 +1911,8 @@ export default function App() {
                 {/* Full Background Photo with Gradient Overlay */}
                 <div className="absolute inset-0 overflow-hidden pointer-events-none">
                   <img
-                    src={SHANAYA_AVATAR}
-                    alt="Shanaya Joshi"
+                    src={modelProfile.avatar || SHANAYA_AVATAR}
+                    alt={modelProfile.fullName || 'Shanaya Mehra'}
                     className="h-full w-full object-cover object-top sm:object-[right_top] opacity-90 transition duration-700"
                   />
                   {/* Vertical gradient for mobile, horizontal & vertical for desktop */}
@@ -1856,15 +1926,15 @@ export default function App() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="font-serif font-bold text-xl sm:text-2xl text-white drop-shadow-md">
-                        Shanaya Joshi, 25
+                        {modelProfile.fullName || 'Shanaya Mehra'}, {modelProfile.age || 25}
                       </h3>
                       <span className="text-amber-300 text-sm">✨</span>
                       <span className="rounded-full bg-rose/40 px-2 py-0.5 text-[10px] font-semibold text-blush border border-rose/50 backdrop-blur-md">
-                        Verified
+                        {modelProfile.flavor || 'Verified'}
                       </span>
                     </div>
                     <p className="text-xs text-[#e0d1df] italic drop-shadow mt-1">
-                      "Waiting to chat with you tonight ☕️"
+                      "{modelProfile.tagline || 'Waiting to chat with you tonight ☕️'}"
                     </p>
                   </div>
                 </div>
@@ -1876,7 +1946,7 @@ export default function App() {
                     <em className="text-blush font-serif italic">kareeb.</em>
                   </h2>
                   <p className="mt-3 text-xs sm:text-sm leading-relaxed text-[#e0d1df] drop-shadow-md">
-                    Late night intimate baatein, curious stories aur private moments — judiye seedhe Shanaya ke sath bina kisi judgement ke.
+                    {modelProfile.bio || 'Late night intimate baatein, curious stories aur private moments — judiye seedhe Shanaya ke sath bina kisi judgement ke.'}
                   </p>
 
                   {/* Single Action Button (Sleek & slim styling matching Start Romance Chat) */}
@@ -1885,7 +1955,7 @@ export default function App() {
                       onClick={() => navigate('chat')}
                       className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose to-[#a65275] px-6 py-2.5 text-xs font-bold text-midnight shadow-lg shadow-rose/25 transition hover:scale-[1.02] active:scale-95"
                     >
-                      <span>Talk to Shanaya</span>
+                      <span>Talk to {modelProfile.name || 'Shanaya'}</span>
                       <ArrowRight size={14} />
                     </button>
                   </div>
@@ -1895,7 +1965,7 @@ export default function App() {
                     <span className="text-white/70">🔒 100% Private 1-on-1 Chat</span>
                     <span className="flex items-center gap-1 text-rose font-medium">
                       <MapPin size={12} className="text-rose" />
-                      Bengaluru
+                      {modelProfile.location || 'Bengaluru'}
                     </span>
                   </div>
                 </div>
@@ -1946,15 +2016,15 @@ export default function App() {
                   <div className="flex items-start gap-3">
                     <div className="relative flex-shrink-0">
                       <img
-                        src={SHANAYA_AVATAR}
-                        alt="Shanaya"
+                        src={modelProfile.avatar || SHANAYA_AVATAR}
+                        alt={modelProfile.name || 'Shanaya'}
                         className="h-9 w-9 rounded-full border border-rose/50 object-cover shadow"
                       />
                       <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border border-[#1e1525] bg-emerald-400" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-white">Shanaya</span>
+                        <span className="text-xs font-bold text-white">{modelProfile.name || 'Shanaya'}</span>
                         <span className="text-[10px] text-[#a99aaa]">typing preview...</span>
                       </div>
                       <p className="mt-1 text-xs text-blush leading-relaxed italic">
@@ -2013,7 +2083,7 @@ export default function App() {
                           <>
                             <video
                               src={`${resolvedMedia}#t=0.001`}
-                              poster={SHANAYA_AVATAR}
+                              poster={modelProfile.avatar || SHANAYA_AVATAR}
                               preload="metadata"
                               className="h-full w-full object-cover"
                               muted
@@ -2031,7 +2101,7 @@ export default function App() {
                             src={resolvedMedia}
                             alt={post.title}
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = SHANAYA_AVATAR;
+                              (e.target as HTMLImageElement).src = modelProfile.avatar || SHANAYA_AVATAR;
                             }}
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                           />
@@ -2132,7 +2202,7 @@ export default function App() {
                             src={resolvedMedia}
                             alt={post.title}
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = SHANAYA_AVATAR;
+                              (e.target as HTMLImageElement).src = modelProfile.avatar || SHANAYA_AVATAR;
                             }}
                             className="h-full w-full object-cover blur-[6px] filter transition duration-300 group-hover:scale-105"
                           />
@@ -2217,15 +2287,15 @@ export default function App() {
               <div className="flex min-w-0 items-center gap-3">
                 <div className="relative flex-shrink-0">
                   <img
-                    src={SHANAYA_AVATAR}
-                    alt="Shanaya"
+                    src={modelProfile.avatar || SHANAYA_AVATAR}
+                    alt={modelProfile.fullName || 'Shanaya'}
                     className="h-10 w-10 rounded-full border border-rose/40 object-cover sm:h-11 sm:w-11"
                   />
                   <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#211a28] bg-emerald-400 sm:h-3 sm:w-3" />
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-ivory sm:text-base">
-                    Shanaya Joshi
+                    {modelProfile.fullName || 'Shanaya Mehra'}
                   </p>
                   <p className="truncate text-xs text-[#bdb0bf]">
                     {typing ? (
@@ -2276,8 +2346,8 @@ export default function App() {
               {typing && (
                 <div className="flex items-end justify-start gap-2.5">
                   <img
-                    src={SHANAYA_AVATAR}
-                    alt="Shanaya"
+                    src={modelProfile.avatar || SHANAYA_AVATAR}
+                    alt={modelProfile.name || 'Shanaya'}
                     className="mb-1 h-7 w-7 flex-shrink-0 rounded-full border border-rose/30 object-cover shadow-sm"
                   />
                   <div className="flex items-center gap-1.5 rounded-[20px] rounded-bl-sm bg-plum px-4 py-3 text-blush shadow-md">
@@ -2878,20 +2948,20 @@ export default function App() {
                             <div className="flex items-center gap-2.5">
                               <div className="relative">
                                 <img
-                                  src={SHANAYA_AVATAR}
-                                  alt="Shanaya Joshi"
+                                  src={modelProfile.avatar || SHANAYA_AVATAR}
+                                  alt={modelProfile.fullName || 'Shanaya'}
                                   className="h-10 w-10 rounded-full border-2 border-white object-cover shadow-lg"
                                 />
                                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-black bg-emerald-400" />
                               </div>
                               <div className="flex items-center gap-2">
                                 <p className="font-bold text-white text-sm drop-shadow-md tracking-wide">
-                                  Shanaya Joshi
+                                  {modelProfile.fullName || 'Shanaya Mehra'}
                                 </p>
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setDraft(`Hey Shanaya! Watching your reel "${post.title}" 💖`);
+                                    setDraft(`Hey ${modelProfile.name || 'Shanaya'}! Watching your reel "${post.title}" 💖`);
                                     setPage('chat');
                                   }}
                                   className="rounded-full bg-rose px-3 py-1 text-[11px] font-bold text-midnight shadow transition hover:bg-rose/90 active:scale-95"
@@ -2933,7 +3003,7 @@ export default function App() {
                             {/* Music / Audio Tag */}
                             <div className="mt-2 flex items-center gap-2 text-[11px] text-white/80 font-medium">
                               <Music2 size={12} className="text-rose animate-pulse" />
-                              <span className="drop-shadow-sm">Original audio · Shanaya Joshi</span>
+                              <span className="drop-shadow-sm">Original audio · {modelProfile.fullName || 'Shanaya Mehra'}</span>
                               <span className="text-white/40">•</span>
                               <span className="text-white/60">
                                 {new Date(post.createdAt).toLocaleDateString('en-IN', {
@@ -3472,8 +3542,8 @@ export default function App() {
             {/* Post preview bar */}
             <div className="flex items-center gap-3 border-b border-white/5 bg-white/[0.02] px-5 py-3 flex-shrink-0">
               <img
-                src={SHANAYA_AVATAR}
-                alt="Shanaya"
+                src={modelProfile.avatar || SHANAYA_AVATAR}
+                alt={modelProfile.name || 'Shanaya'}
                 className="h-8 w-8 rounded-full border border-rose/30 object-cover"
               />
               <div className="min-w-0 flex-1">
@@ -3754,11 +3824,11 @@ export default function App() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <img
-                  src={SHANAYA_AVATAR}
-                  alt="Shanaya"
+                  src={modelProfile.avatar || SHANAYA_AVATAR}
+                  alt={modelProfile.name || 'Shanaya'}
                   className="h-8 w-8 rounded-full border border-rose/40 object-cover"
                 />
-                <span className="font-serif text-2xl font-bold">Shanaya<span className="text-rose">.</span></span>
+                <span className="font-serif text-2xl font-bold">{modelProfile.name || 'Shanaya'}<span className="text-rose">.</span></span>
               </div>
               <button
                 onClick={() => setAuthModalOpen(false)}

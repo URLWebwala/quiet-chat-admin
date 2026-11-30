@@ -298,7 +298,14 @@ export const AiHostPersonaForm: React.FC<AiHostPersonaFormProps> = ({ hostId }) 
 
       // 3. Sync media, rates and metadata to MongoDB Host collection
       await saveHostMedia({
+        hostId: savedHostId || hostId,
         name: payload.name,
+        surname: payload.surname || formData.surname || "",
+        age: Number(formData.age) || Number(payload.age) || 25,
+        home_place: formData.home_place || payload.home_place || "",
+        tagline: formData.tagline || payload.tagline || "",
+        bio: formData.bio || payload.bio || "",
+        occupation: formData.occupation || payload.occupation || "",
         gender: payload.gender,
         image: payload.image || payload.avatar_url,
         photoGallery: payload.photoGallery,
@@ -750,10 +757,10 @@ export const AiHostPersonaForm: React.FC<AiHostPersonaFormProps> = ({ hostId }) 
             {/* Chat Rate & Calling Rates Card */}
             <div className="card shadow-sm border-0 rounded-4 p-4 bg-white">
               <h5 className="fw-bold mb-3 d-flex align-items-center gap-2 text-primary border-bottom pb-2">
-                <FaCoins className="text-warning" /> Chat Rate (Coins)
+                <FaCoins className="text-warning" /> Chat Rate (Credits)
               </h5>
               <div className="mb-2">
-                <label className="form-label fw-semibold">Coins Per Message *</label>
+                <label className="form-label fw-semibold">Credits Per Message *</label>
                 <div className="input-group">
                   <input
                     type="number"
@@ -762,10 +769,10 @@ export const AiHostPersonaForm: React.FC<AiHostPersonaFormProps> = ({ hostId }) 
                     value={formData.chatRate ?? 5}
                     onChange={(e) => handleChange("chatRate", Number(e.target.value))}
                   />
-                  <span className="input-group-text bg-light fw-bold">Coins</span>
+                  <span className="input-group-text bg-light fw-bold">Credits</span>
                 </div>
                 <small className="text-muted d-block mt-1">
-                  Deducted from the user's wallet for each AI chat response.
+                  Deducted from the user's credit balance for each AI chat response.
                 </small>
               </div>
             </div>

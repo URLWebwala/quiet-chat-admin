@@ -70,21 +70,21 @@ const CreditPlan = ({ type }: any) => {
     {
       Header: "Credits",
       Cell: ({ row }: { row: any }) => (
-        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "8px" }}>
+        <div className="d-flex align-items-center justify-content-center gap-2 py-1">
           <div
-            className="rounded-circle d-flex align-items-center justify-content-center text-white"
-            style={{ width: "26px", height: "26px", background: "linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)" }}
+            className="rounded-circle d-flex align-items-center justify-content-center text-white flex-shrink-0"
+            style={{ width: "32px", height: "32px", background: "linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)" }}
           >
-            <FaCoins size={12} />
+            <FaCoins size={14} />
           </div>
-          <span className="fw-bold text-dark">{row?.credits?.toLocaleString() || 0} Credits</span>
+          <span className="fw-bold text-dark fs-14">{row?.credits?.toLocaleString() || 0} Credits</span>
         </div>
       ),
     },
     {
       Header: "Bonus Credits",
       Cell: ({ row }: { row: any }) => (
-        <span className="fw-normal text-muted">
+        <span className="fw-semibold text-emerald fs-14" style={{ color: "#059669" }}>
           {row?.bonusCredits > 0 ? `+${row.bonusCredits.toLocaleString()}` : "-"}
         </span>
       ),
@@ -92,7 +92,7 @@ const CreditPlan = ({ type }: any) => {
     {
       Header: `Offer Price (${defaultCurrency?.symbol || "₹"})`,
       Cell: ({ row }: { row: any }) => (
-        <span className="fw-bold text-success">
+        <span className="fw-bold text-success fs-14">
           {defaultCurrency?.symbol || "₹"}{row?.price}
         </span>
       ),
@@ -102,7 +102,7 @@ const CreditPlan = ({ type }: any) => {
       Cell: ({ row }: { row: any }) => {
         const actual = row?.actualPrice && row?.actualPrice > row?.price ? row?.actualPrice : null;
         return (
-          <span className="text-muted">
+          <span className="text-muted fs-14">
             {actual ? <s>{defaultCurrency?.symbol || "₹"}{actual}</s> : `${defaultCurrency?.symbol || "₹"}${row?.price}`}
           </span>
         );
@@ -115,11 +115,11 @@ const CreditPlan = ({ type }: any) => {
           row?.discount ||
           (row?.actualPrice > row?.price ? Math.round(((row.actualPrice - row.price) / row.actualPrice) * 100) : 0);
         return disc > 0 ? (
-          <span className="badge bg-danger-subtle text-danger border border-danger-subtle fw-semibold">
+          <span className="badge bg-danger-subtle text-danger border border-danger-subtle fw-semibold px-2.5 py-1 fs-12">
             {disc}% OFF
           </span>
         ) : (
-          <span className="text-muted">-</span>
+          <span className="text-muted fs-14">-</span>
         );
       },
     },
