@@ -765,8 +765,8 @@ export const AiHostPersonaForm: React.FC<AiHostPersonaFormProps> = ({ hostId }) 
                   <input
                     type="number"
                     min={0}
-                    className="form-control rounded-3 py-2 fw-bold fs-5"
-                    style={{ color: '#0d6efd', fontSize: '1.25rem' }}
+                    className="form-control py-2 fw-bold fs-18"
+                    style={{ color: "#0d6efd", fontSize: "18px", lineHeight: "1.5" }}
                     value={formData.chatRate ?? 5}
                     onChange={(e) => handleChange("chatRate", Number(e.target.value))}
                   />
