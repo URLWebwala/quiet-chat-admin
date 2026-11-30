@@ -1959,15 +1959,15 @@ export default function App() {
                       <ArrowRight size={14} />
                     </button>
                   </div>
+                </div>
 
-                  {/* Bottom Location Strip */}
-                  <div className="mt-6 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-[#caa8c7]">
-                    <span className="text-white/70">🔒 100% Private 1-on-1 Chat</span>
-                    <span className="flex items-center gap-1 text-rose font-medium">
-                      <MapPin size={12} className="text-rose" />
-                      {modelProfile.location || 'Bengaluru'}
-                    </span>
-                  </div>
+                {/* Bottom Location Strip - Full Card Width */}
+                <div className="relative z-10 mt-6 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-[#caa8c7]">
+                  <span className="text-white/70">🔒 100% Private 1-on-1 Chat</span>
+                  <span className="flex items-center gap-1 text-rose font-medium">
+                    <MapPin size={12} className="text-rose" />
+                    {modelProfile.location || 'Bengaluru'}
+                  </span>
                 </div>
               </section>
 
