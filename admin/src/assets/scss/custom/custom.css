@@ -1389,6 +1389,27 @@ input {
   border: none;
 }
 
+/* Fix: form-control inputs must have visible border, text color, and background */
+.form-control {
+  color: #212529 !important;
+  background-color: #ffffff !important;
+  border: 1px solid #dee2e6 !important;
+}
+.form-control:focus {
+  border-color: #86b7fe !important;
+  box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25) !important;
+  outline: 0 !important;
+}
+.form-control::placeholder {
+  color: #9ca3af !important;
+  opacity: 1;
+}
+.form-select {
+  color: #212529 !important;
+  background-color: #ffffff !important;
+  border: 1px solid #dee2e6 !important;
+}
+
 .switch {
   --circle-dim: 1.4em;
   font-size: 12px !important;
@@ -1778,4 +1799,17 @@ select option {
   min-height: auto !important;
   max-height: none !important;
   flex: none !important;
+}
+
+/* Fix: input-group-text visible border and color */
+.input-group-text {
+  color: #212529 !important;
+  background-color: #f8f9fa !important;
+  border: 1px solid #dee2e6 !important;
+}
+.input-group > .form-control {
+  border-radius: 15px 0 0 15px !important;
+}
+.input-group > .input-group-text:last-child {
+  border-radius: 0 15px 15px 0 !important;
 }

@@ -334,11 +334,10 @@ body {
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.5;
-  color: var(--bs-body-color);
-  background-color: var(--bs-body-bg);
+  color: #212529;
+  background-color: #ffffff;
   background-clip: padding-box;
-  /* border-radius: 27px; */
-  border: var(--bs-border-width) solid var(--bs-border-color);
+  border: 1px solid #dee2e6;
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
