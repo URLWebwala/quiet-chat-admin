@@ -267,59 +267,67 @@ const Sidebar = () => {
     //   onClick: handleOnClick,
     // },
     {
-      name: "Ai Host List",
-      path: "/AiHost",
+      name: "Ai Host",
       navSVG: <i className="ri-robot-line fs-18"></i>,
-      onClick: handleOnClick,
-    },
-    {
-      name: "Add Ai Host",
-      path: "/AddAiHost",
-      navSVG: <i className="ri-user-add-line fs-18"></i>,
-      onClick: () => {
-        if (typeof window !== "undefined") {
-          localStorage.removeItem("editAiHostData");
-        }
-        handleOnClick();
-      },
+      subMenu: [
+        {
+          subName: "Ai Host List",
+          subPath: "/AiHost",
+          onClick: handleOnClick,
+        },
+        {
+          subName: "Add Ai Host",
+          subPath: "/AddAiHost",
+          onClick: () => {
+            if (typeof window !== "undefined") {
+              localStorage.removeItem("editAiHostData");
+            }
+            handleOnClick();
+          },
+        },
+      ],
     },
     {
       name: "Ai Model",
-      path: "/AiModels",
-      path2: "/AiHosts",
       navSVG: <i className="ri-sparkling-2-line fs-18"></i>,
-      onClick: handleOnClick,
+      subMenu: [
+        {
+          subName: "Ai Model Manage",
+          subPath: "/AiModelManage",
+          onClick: handleOnClick,
+        },
+        {
+          subName: "Ai Model List",
+          subPath: "/AiModels",
+          onClick: handleOnClick,
+        },
+        {
+          subName: "Add Ai Model",
+          subPath: "/AddAiModel",
+          onClick: handleOnClick,
+        },
+        {
+          subName: "Ai Model API Docs",
+          subPath: "/AiModelApiDocs",
+          onClick: handleOnClick,
+        },
+      ],
     },
     {
-      name: "Add Ai Model",
-      path: "/AddAiModel",
-      navSVG: <i className="ri-user-heart-line fs-18"></i>,
-      onClick: handleOnClick,
-    },
-    {
-      name: "Ai Model Manage",
-      path: "/AiModelManage",
-      path2: "/HostManage",
-      navSVG: <i className="ri-team-line fs-18"></i>,
-      onClick: handleOnClick,
-    },
-    {
-      name: "Ai Model API Docs",
-      path: "/AiModelApiDocs",
-      navSVG: <i className="ri-code-box-line fs-18"></i>,
-      onClick: handleOnClick,
-    },
-    {
-      name: "Ai Experts",
-      path: "/AiExperts",
+      name: "Ai Expert",
       navSVG: <i className="ri-graduation-cap-line fs-18"></i>,
-      onClick: handleOnClick,
-    },
-    {
-      name: "Add Ai Expert",
-      path: "/AddAiExpert",
-      navSVG: <i className="ri-user-star-line fs-18"></i>,
-      onClick: handleOnClick,
+      subMenu: [
+        {
+          subName: "Ai Expert List",
+          subPath: "/AiExperts",
+          onClick: handleOnClick,
+        },
+        {
+          subName: "Add Ai Expert",
+          subPath: "/AddAiExpert",
+          onClick: handleOnClick,
+        },
+      ],
     },
     {
       name: "Ai Chat",
@@ -451,6 +459,7 @@ const Sidebar = () => {
                         path2={res?.path2}
                         path3={res?.path3}
                         path4={res?.path4}
+                        subPaths={res?.subMenu?.map((s: any) => s.subPath)}
                         navIcon={res?.navIcon}
                         navSVG={res?.navSVG}
                         onClick={res?.onClick && res?.onClick}
@@ -660,13 +669,20 @@ export const SideMenuJS = () => {
   const [menu, setMenu] = useState(false);
   useEffect(() => {
     $(".subMenu").hide();
+    // Keep the active parent's submenu open on load/navigation
+    $(".mainMenu > li > a.activeMenu").each(function () {
+      $(this).next(".subMenu").show();
+      $(this).children("i").addClass("rotate90");
+    });
 
     // ============== sidemenu toggle ==================
     const handleNav = (event: any) => {
       const target = event.currentTarget;
-      $(".subMenu").not($(target).next(".subMenu")).slideUp();
+      const nextSub = $(target).next(".subMenu");
+      if (nextSub.length === 0) return;
+      $(".subMenu").not(nextSub).slideUp();
       $(".mainMenu i").not($(target).children("i")).removeClass("rotate90");
-      $(target).next(".subMenu").slideToggle();
+      nextSub.slideToggle();
       $(target).children("i").toggleClass("rotate90");
     };
     $(".mainMenu.webMenu > li > a").on("click", handleNav);
