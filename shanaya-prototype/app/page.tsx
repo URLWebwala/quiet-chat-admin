@@ -341,29 +341,47 @@ export default function App() {
   const [submittingComment, setSubmittingComment] = useState<boolean>(false);
   const [likesState, setLikesState] = useState<Record<string, { count: number; isLiked: boolean }>>({});
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const mouseStartXRef = useRef<number | null>(null);
+  const didDragRef = useRef<boolean>(false);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     setTouchStartX(e.touches[0].clientX);
+    didDragRef.current = false;
   };
 
   const handleTouchEnd = (e: React.TouchEvent, postId: string, count: number, activeIdx: number) => {
     if (touchStartX === null || count <= 1) return;
     const touchEndX = e.changedTouches[0].clientX;
     const diff = touchStartX - touchEndX;
-    if (Math.abs(diff) > 40) {
-      if (diff > 0) {
-        setCarouselIndices((prev) => ({
-          ...prev,
-          [postId]: (activeIdx + 1) % count,
-        }));
-      } else {
-        setCarouselIndices((prev) => ({
-          ...prev,
-          [postId]: (activeIdx - 1 + count) % count,
-        }));
-      }
+    if (Math.abs(diff) > 35) {
+      didDragRef.current = true;
+      setCarouselIndices((prev) => ({
+        ...prev,
+        [postId]: diff > 0 ? (activeIdx + 1) % count : (activeIdx - 1 + count) % count,
+      }));
     }
     setTouchStartX(null);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    mouseStartXRef.current = e.clientX;
+    didDragRef.current = false;
+  };
+
+  const handleMouseUp = (e: React.MouseEvent, postId: string, count: number, activeIdx: number) => {
+    if (mouseStartXRef.current === null || count <= 1) {
+      mouseStartXRef.current = null;
+      return;
+    }
+    const diff = mouseStartXRef.current - e.clientX;
+    mouseStartXRef.current = null;
+    if (Math.abs(diff) > 35) {
+      didDragRef.current = true;
+      setCarouselIndices((prev) => ({
+        ...prev,
+        [postId]: diff > 0 ? (activeIdx + 1) % count : (activeIdx - 1 + count) % count,
+      }));
+    }
   };
 
   // Full-screen Instagram Reels State & Autoplay
@@ -407,6 +425,10 @@ export default function App() {
   };
 
   const handleMediaClick = (post: LivePost) => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current.time < 300 && lastTapRef.current.postId === post._id) {
       // Double tap -> Like with floating heart animation!
@@ -512,6 +534,22 @@ export default function App() {
         e.preventDefault();
         if (activeReelIndex > 0) {
           scrollToReel(activeReelIndex - 1);
+        }
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const activePost = postsToDisplay[activeReelIndex];
+        if (activePost) {
+          const mList = getPostMediaList(activePost);
+          if (mList.length > 1) {
+            e.preventDefault();
+            setCarouselIndices((prev) => {
+              const cur = (prev[activePost._id] || 0) % mList.length;
+              const next =
+                e.key === 'ArrowRight'
+                  ? (cur + 1) % mList.length
+                  : (cur - 1 + mList.length) % mList.length;
+              return { ...prev, [activePost._id]: next };
+            });
+          }
         }
       } else if (e.key === ' ' || e.key === 'Spacebar') {
         e.preventDefault();
@@ -2772,43 +2810,76 @@ export default function App() {
                           onClick={() => handleMediaClick(post)}
                           onTouchStart={handleTouchStart}
                           onTouchEnd={(e) => handleTouchEnd(e, post._id, mediaList.length, activeIdx)}
+                          onMouseDown={handleMouseDown}
+                          onMouseUp={(e) => handleMouseUp(e, post._id, mediaList.length, activeIdx)}
                         >
-                          {/* Blurred background copy for cinematic padding */}
-                          {isCurrentVideo ? (
-                            <>
-                              <video
-                                src={resolvePostMedia(currentMedia)}
-                                className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40 scale-110 pointer-events-none"
-                                muted
-                                playsInline
-                                loop
-                              />
-                              <video
-                                ref={(el) => {
-                                  videoRefs.current[post._id] = el;
-                                }}
-                                src={resolvePostMedia(currentMedia)}
-                                playsInline
-                                loop
-                                muted={isMuted}
-                                onTimeUpdate={(e) => handleVideoTimeUpdate(post._id, e)}
-                                className="relative z-10 w-full h-full object-contain pointer-events-none"
-                              />
-                            </>
-                          ) : (
-                            <>
-                              <img
-                                src={resolvePostMedia(currentMedia)}
-                                alt={post.title}
-                                className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40 scale-110 pointer-events-none"
-                              />
-                              <img
-                                src={resolvePostMedia(currentMedia)}
-                                alt={post.title}
-                                className="relative z-10 w-full h-full object-contain pointer-events-none"
-                              />
-                            </>
-                          )}
+                          {/* Horizontal Sliding Media Track (preloads all carousel slides & animates smoothly) */}
+                          <div
+                            className="flex h-full w-full transition-transform duration-300 ease-out"
+                            style={{ transform: `translateX(-${activeIdx * 100}%)` }}
+                          >
+                            {mediaList.map((slideRaw, slideIdx) => {
+                              const slideMedia = resolvePostMedia(slideRaw || post.mediaUrl);
+                              const isSlideVideo =
+                                post.type === 'video' ||
+                                (typeof slideRaw === 'string' &&
+                                  (slideRaw.endsWith('.mp4') ||
+                                    slideRaw.endsWith('.mov') ||
+                                    slideRaw.endsWith('.webm')));
+                              return (
+                                <div
+                                  key={`${post._id}-slide-${slideIdx}`}
+                                  className="relative h-full w-full shrink-0 flex items-center justify-center overflow-hidden"
+                                >
+                                  {isSlideVideo ? (
+                                    <>
+                                      <video
+                                        src={slideMedia}
+                                        className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40 scale-110 pointer-events-none"
+                                        muted
+                                        playsInline
+                                        loop
+                                      />
+                                      <video
+                                        ref={
+                                          slideIdx === activeIdx
+                                            ? (el) => {
+                                                videoRefs.current[post._id] = el;
+                                              }
+                                            : undefined
+                                        }
+                                        src={slideMedia}
+                                        playsInline
+                                        loop
+                                        muted={isMuted}
+                                        onTimeUpdate={
+                                          slideIdx === activeIdx
+                                            ? (e) => handleVideoTimeUpdate(post._id, e)
+                                            : undefined
+                                        }
+                                        className="relative z-10 w-full h-full object-contain pointer-events-none"
+                                      />
+                                    </>
+                                  ) : (
+                                    <>
+                                      <img
+                                        src={slideMedia}
+                                        alt={`${post.title} (${slideIdx + 1})`}
+                                        draggable={false}
+                                        className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40 scale-110 pointer-events-none"
+                                      />
+                                      <img
+                                        src={slideMedia}
+                                        alt={`${post.title} (${slideIdx + 1})`}
+                                        draggable={false}
+                                        className="relative z-10 w-full h-full object-contain pointer-events-none"
+                                      />
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
 
                           {/* Double Tap Heart Burst Animation */}
                           {heartBurst === post._id && (
@@ -2847,10 +2918,14 @@ export default function App() {
                             </button>
                           )}
 
-                          {/* Carousel Horizontal Navigation Buttons */}
+                          {/* Carousel Horizontal Navigation Buttons & Counter */}
                           {isCarousel && (
                             <>
+                              <div className="absolute top-14 right-4 z-30 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md border border-white/15 pointer-events-none">
+                                {activeIdx + 1} / {mediaList.length}
+                              </div>
                               <button
+                                type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setCarouselIndices((prev) => ({
@@ -2858,12 +2933,13 @@ export default function App() {
                                     [post._id]: (activeIdx - 1 + mediaList.length) % mediaList.length,
                                   }));
                                 }}
-                                className="absolute left-2 top-1/2 -translate-y-1/2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/50 text-white backdrop-blur-md transition hover:bg-black/80 active:scale-95"
+                                className="absolute left-2.5 top-1/2 -translate-y-1/2 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md border border-white/15 transition hover:bg-black/85 active:scale-95 pointer-events-auto"
                                 aria-label="Previous image"
                               >
                                 <ChevronLeft size={18} />
                               </button>
                               <button
+                                type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setCarouselIndices((prev) => ({
@@ -2871,7 +2947,7 @@ export default function App() {
                                     [post._id]: (activeIdx + 1) % mediaList.length,
                                   }));
                                 }}
-                                className="absolute right-14 top-1/2 -translate-y-1/2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/50 text-white backdrop-blur-md transition hover:bg-black/80 active:scale-95"
+                                className="absolute right-14 top-1/2 -translate-y-1/2 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md border border-white/15 transition hover:bg-black/85 active:scale-95 pointer-events-auto"
                                 aria-label="Next image"
                               >
                                 <ChevronRight size={18} />
@@ -3039,14 +3115,23 @@ export default function App() {
                               </span>
                             </div>
 
-                            {/* Carousel Dots */}
+                            {/* Carousel Dots (Clickable) */}
                             {isCarousel && (
-                              <div className="mt-2.5 flex items-center gap-1.5">
+                              <div className="mt-2.5 flex items-center gap-1.5 z-30">
                                 {mediaList.map((_, i) => (
-                                  <span
+                                  <button
                                     key={i}
+                                    type="button"
+                                    aria-label={`Go to slide ${i + 1}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setCarouselIndices((prev) => ({
+                                        ...prev,
+                                        [post._id]: i,
+                                      }));
+                                    }}
                                     className={`h-1.5 rounded-full transition-all duration-300 ${
-                                      i === activeIdx ? 'w-4 bg-rose' : 'w-1.5 bg-white/50'
+                                      i === activeIdx ? 'w-5 bg-rose' : 'w-2 bg-white/50 hover:bg-white/80'
                                     }`}
                                   />
                                 ))}
