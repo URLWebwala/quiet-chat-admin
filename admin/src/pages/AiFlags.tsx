@@ -4,7 +4,7 @@ import Title from "@/extra/Title";
 import Link from "next/link";
 import { fetchFlags, updateFlag, updateConversation, AiFlag } from "@/utils/aiChatApi";
 import { toast } from "react-toastify";
-import { FaShieldAlt, FaCheck, FaLockOpen } from "react-icons/fa";
+import { FaShieldAlt, FaCheck, FaLockOpen, FaDownload } from "react-icons/fa";
 import CustomSelect from "@/extra/CustomSelect";
 import Searching from "@/extra/Searching";
 
@@ -14,6 +14,7 @@ const AiFlags = () => {
   const [statusFilter, setStatusFilter] = useState<string>("open");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [exporting, setExporting] = useState<boolean>(false);
 
   useEffect(() => {
     loadFlags();
@@ -52,6 +53,51 @@ const AiFlags = () => {
       }
     } catch (e) {
       toast.error("Failed to unblock conversation");
+    }
+  };
+
+  const handleExportAllJson = async () => {
+    setExporting(true);
+    try {
+      const [openFlags, reviewedFlags] = await Promise.all([
+        fetchFlags("open"),
+        fetchFlags("reviewed"),
+      ]);
+      const mergedMap = new Map<string, AiFlag>();
+      [...openFlags, ...reviewedFlags].forEach((flag, idx) => {
+        const key = String((flag as any).id || (flag as any)._id || `${flag.conversation_id}-${idx}`);
+        mergedMap.set(key, flag);
+      });
+      const allFlags = Array.from(mergedMap.values());
+
+      if (allFlags.length === 0) {
+        toast.info("No safety flags found to export.");
+        return;
+      }
+
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        totalCount: allFlags.length,
+        openCount: openFlags.length,
+        reviewedCount: reviewedFlags.length,
+        flags: allFlags,
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ai-safety-flags-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${allFlags.length} safety flags to JSON!`);
+    } catch (err) {
+      console.error("Export flags error:", err);
+      toast.error("Failed to export flags");
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -123,8 +169,18 @@ const AiFlags = () => {
       `}</style>
 
       <div className="p-3">
-        <div className="d-flex justify-content-between align-items-center mb-3">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <Title name="AI Safety Flags & Moderation" display="none" />
+          <button
+            type="button"
+            onClick={handleExportAllJson}
+            disabled={exporting}
+            className="btn btn-primary ai-sq-btn shadow-sm"
+            title="Export all Open & Reviewed safety flags as JSON"
+          >
+            <FaDownload size={13} />
+            {exporting ? "Exporting..." : "Export All JSON"}
+          </button>
         </div>
 
         {/* Filter Bar using Custom Searching Component */}
