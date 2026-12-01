@@ -11,6 +11,8 @@ const hostPostSchema = new mongoose.Schema(
     type: { type: String, enum: ["photo", "video"], default: "photo" },
     category: { type: String, enum: ["discover", "exclusive"], default: "discover", index: true },
     creditCost: { type: Number, default: 0 }, // 0 for discover (FREE), custom credit rate set by admin for exclusive
+    musicUrl: { type: String, default: "" }, // Optional Instagram-style background music audio for photo/carousel posts
+    musicTitle: { type: String, default: "" },
     isActive: { type: Boolean, default: true },
     order: { type: Number, default: 0 },
     likesCount: { type: Number, default: 0 },

@@ -85,6 +85,8 @@ interface LivePost {
   type: 'photo' | 'video';
   category?: 'discover' | 'exclusive';
   creditCost?: number;
+  musicUrl?: string;
+  musicTitle?: string;
   likesCount?: number;
   commentsCount?: number;
   comments?: CommentItem[];
@@ -394,6 +396,7 @@ export default function App() {
   const [overlayIndicator, setOverlayIndicator] = useState<{ postId: string; type: 'play' | 'pause' } | null>(null);
   const feedContainerRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
   const lastTapRef = useRef<{ time: number; postId: string }>({ time: 0, postId: '' });
 
   const handleFeedScroll = () => {
@@ -467,6 +470,9 @@ export default function App() {
       Object.values(videoRefs.current).forEach((v) => {
         if (v && !v.paused) v.pause();
       });
+      Object.values(audioRefs.current).forEach((a) => {
+        if (a && !a.paused) a.pause();
+      });
       return;
     }
 
@@ -489,29 +495,47 @@ export default function App() {
 
     postsToDisplay.forEach((post, idx) => {
       const v = videoRefs.current[post._id];
-      if (!v) return;
+      const a = audioRefs.current[post._id];
 
-      if (idx === activeReelIndex) {
-        v.currentTime = 0;
-        v.muted = isMuted;
-        const playPromise = v.play();
-        if (playPromise !== undefined) {
-          playPromise
-            .then(() => {
-              setPlayingState((prev) => ({ ...prev, [post._id]: true }));
-            })
-            .catch(() => {
-              v.muted = true;
-              setIsMuted(true);
-              v.play().catch(() => {});
-            });
-        }
-      } else {
-        if (!v.paused) {
-          v.pause();
+      if (v) {
+        if (idx === activeReelIndex) {
           v.currentTime = 0;
+          v.muted = isMuted;
+          const playPromise = v.play();
+          if (playPromise !== undefined) {
+            playPromise
+              .then(() => {
+                setPlayingState((prev) => ({ ...prev, [post._id]: true }));
+              })
+              .catch(() => {
+                v.muted = true;
+                setIsMuted(true);
+                v.play().catch(() => {});
+              });
+          }
+        } else {
+          if (!v.paused) {
+            v.pause();
+            v.currentTime = 0;
+          }
+          setPlayingState((prev) => ({ ...prev, [post._id]: false }));
         }
-        setPlayingState((prev) => ({ ...prev, [post._id]: false }));
+      }
+
+      if (a) {
+        if (idx === activeReelIndex) {
+          a.muted = isMuted;
+          if (!isMuted) {
+            a.play().catch(() => {});
+          } else if (!a.paused) {
+            a.pause();
+          }
+        } else {
+          if (!a.paused) {
+            a.pause();
+            a.currentTime = 0;
+          }
+        }
       }
     });
   }, [activeReelIndex, page, feedPosts, feedFilter, isMuted]);
@@ -2904,17 +2928,36 @@ export default function App() {
                             </div>
                           )}
 
-                          {/* Tap to Unmute Pill if Video is Muted on Active Slide */}
-                          {isCurrentVideo && isMuted && isCurrentSlide && (
+                          {/* Hidden Background Music Audio Player (Instagram-style for Photo/Carousel posts) */}
+                          {post.musicUrl && (
+                            <audio
+                              ref={(el) => {
+                                audioRefs.current[post._id] = el;
+                              }}
+                              src={resolvePostMedia(post.musicUrl)}
+                              loop
+                              muted={isMuted}
+                              preload="metadata"
+                            />
+                          )}
+
+                          {/* Tap to Unmute Pill if Video or Background Music is Muted on Active Slide */}
+                          {(isCurrentVideo || Boolean(post.musicUrl)) && isMuted && isCurrentSlide && (
                             <button
+                              type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setIsMuted(false);
+                                const a = audioRefs.current[post._id];
+                                if (a) {
+                                  a.muted = false;
+                                  a.play().catch(() => {});
+                                }
                               }}
                               className="absolute top-14 left-4 z-30 flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md shadow-lg border border-white/10 hover:bg-black/85 transition active:scale-95"
                             >
                               <VolumeX size={14} className="text-rose" />
-                              <span>Tap for sound 🔊</span>
+                              <span>{post.musicUrl && !isCurrentVideo ? `Play music: ${post.musicTitle || 'Audio'} 🎵` : 'Tap for sound 🔊'}</span>
                             </button>
                           )}
 
@@ -3016,8 +3059,8 @@ export default function App() {
                               </span>
                             </button>
 
-                            {/* Sound Mute/Unmute Toggle */}
-                            {isCurrentVideo && (
+                            {/* Sound Mute/Unmute Toggle (for Videos and Background Music Photos) */}
+                            {(isCurrentVideo || Boolean(post.musicUrl)) && (
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -3105,7 +3148,11 @@ export default function App() {
                             {/* Music / Audio Tag */}
                             <div className="mt-2 flex items-center gap-2 text-[11px] text-white/80 font-medium">
                               <Music2 size={12} className="text-rose animate-pulse" />
-                              <span className="drop-shadow-sm">Original audio · {modelProfile.fullName || 'Shanaya Mehra'}</span>
+                              <span className="drop-shadow-sm">
+                                {post.musicUrl
+                                  ? `${post.musicTitle || 'Background Music'} · ${modelProfile.fullName || 'Shanaya Mehra'}`
+                                  : `Original audio · ${modelProfile.fullName || 'Shanaya Mehra'}`}
+                              </span>
                               <span className="text-white/40">•</span>
                               <span className="text-white/60">
                                 {new Date(post.createdAt).toLocaleDateString('en-IN', {

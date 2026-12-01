@@ -45,6 +45,7 @@ import {
   FaCheckCircle,
   FaEdit,
   FaFilter,
+  FaMusic,
 } from "react-icons/fa";
 
 interface ModelPostData {
@@ -58,6 +59,8 @@ interface ModelPostData {
   type: "photo" | "video";
   category?: "discover" | "exclusive";
   creditCost?: number;
+  musicUrl?: string;
+  musicTitle?: string;
   likesCount?: number;
   commentsCount?: number;
   comments?: any[];
@@ -178,8 +181,9 @@ const AiModelManage = () => {
   const [postsLoading, setPostsLoading] = useState<boolean>(false);
   const [uploadingPost, setUploadingPost] = useState<boolean>(false);
 
-  // New Post Modal State (supports single or multi-media carousel)
+  // New / Edit Post Modal State (supports single or multi-media carousel + background music)
   const [showAddPostModal, setShowAddPostModal] = useState<boolean>(false);
+  const [editingPost, setEditingPost] = useState<ModelPostData | null>(null);
   const [newPostCategory, setNewPostCategory] = useState<"discover" | "exclusive">("discover");
   const [newPostCreditCost, setNewPostCreditCost] = useState<number>(25);
   const [postCategoryFilter, setPostCategoryFilter] = useState<"all" | "discover" | "exclusive">("all");
@@ -188,6 +192,10 @@ const AiModelManage = () => {
   const [newPostType, setNewPostType] = useState<"photo" | "video" | "carousel">("photo");
   const [newPostFiles, setNewPostFiles] = useState<File[]>([]);
   const [newPostPreviews, setNewPostPreviews] = useState<{ url: string; type: "photo" | "video"; name: string }[]>([]);
+  const [existingEditMediaUrls, setExistingEditMediaUrls] = useState<string[]>([]);
+  const [newPostMusicFile, setNewPostMusicFile] = useState<File | null>(null);
+  const [newPostMusicTitle, setNewPostMusicTitle] = useState<string>("");
+  const [removeExistingMusic, setRemoveExistingMusic] = useState<boolean>(false);
   const [activeCardSlides, setActiveCardSlides] = useState<Record<string, number>>({});
 
   // Comments Modal & Creator Reply State
@@ -573,50 +581,122 @@ const AiModelManage = () => {
     setNewPostPreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Handle Publish New Post with Photo or Video (supports multi-item carousel)
+  const resetPostModal = () => {
+    setEditingPost(null);
+    setNewPostTitle("");
+    setNewPostDesc("");
+    setNewPostFiles([]);
+    setNewPostPreviews([]);
+    setExistingEditMediaUrls([]);
+    setNewPostMusicFile(null);
+    setNewPostMusicTitle("");
+    setRemoveExistingMusic(false);
+    setShowAddPostModal(false);
+  };
+
+  const openCreatePostModal = (cat: "discover" | "exclusive") => {
+    setEditingPost(null);
+    setNewPostCategory(cat);
+    setNewPostCreditCost(25);
+    setNewPostTitle("");
+    setNewPostDesc("");
+    setNewPostType("photo");
+    setNewPostFiles([]);
+    setNewPostPreviews([]);
+    setExistingEditMediaUrls([]);
+    setNewPostMusicFile(null);
+    setNewPostMusicTitle("");
+    setRemoveExistingMusic(false);
+    setShowAddPostModal(true);
+  };
+
+  const openEditPostModal = (post: ModelPostData) => {
+    setEditingPost(post);
+    setNewPostCategory(post.category === "exclusive" ? "exclusive" : "discover");
+    setNewPostCreditCost(post.creditCost || 25);
+    setNewPostTitle(post.title || "");
+    setNewPostDesc(post.description || "");
+    const existingList = post.mediaUrls && post.mediaUrls.length > 0 ? post.mediaUrls : post.mediaUrl ? [post.mediaUrl] : [];
+    setExistingEditMediaUrls(existingList);
+    setNewPostType(
+      post.type === "video" ? "video" : post.isCarousel || existingList.length > 1 ? "carousel" : "photo"
+    );
+    setNewPostFiles([]);
+    setNewPostPreviews([]);
+    setNewPostMusicFile(null);
+    setNewPostMusicTitle(post.musicTitle || "");
+    setRemoveExistingMusic(false);
+    setShowAddPostModal(true);
+  };
+
+  // Handle Publish New Post or Update Existing Post (supports multi-item carousel + background music)
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedModel) return;
-    if (newPostFiles.length === 0) {
+
+    if (!editingPost && newPostFiles.length === 0) {
       toast.warning("Please choose at least one photo or video to upload");
       return;
     }
+    if (editingPost && existingEditMediaUrls.length === 0 && newPostFiles.length === 0) {
+      toast.warning("Post must have at least one photo or video");
+      return;
+    }
+
     setUploadingPost(true);
     try {
       const formData = new FormData();
-      formData.append("hostSlug", selectedModel.slug);
+      if (editingPost) {
+        formData.append("postId", editingPost._id);
+        formData.append("existingMediaUrls", JSON.stringify(existingEditMediaUrls));
+      } else {
+        formData.append("hostSlug", selectedModel.slug);
+        formData.append("type", newPostType === "video" ? "video" : "photo");
+        formData.append("isCarousel", String(newPostType === "carousel" || newPostFiles.length > 1));
+      }
+
       formData.append("title", newPostTitle);
       formData.append("description", newPostDesc);
-      formData.append("type", newPostType === "video" ? "video" : "photo");
-      formData.append("isCarousel", String(newPostType === "carousel" || newPostFiles.length > 1));
       formData.append("category", newPostCategory);
       formData.append("creditCost", newPostCategory === "exclusive" ? String(newPostCreditCost || 25) : "0");
-      
-      // Append all selected files for carousel
+
+      if (newPostMusicFile) {
+        formData.append("music", newPostMusicFile);
+        formData.append("musicTitle", newPostMusicTitle || newPostMusicFile.name.replace(/\.[^/.]+$/, ""));
+      } else if (removeExistingMusic) {
+        formData.append("removeMusic", "true");
+      } else if (newPostMusicTitle.trim()) {
+        formData.append("musicTitle", newPostMusicTitle.trim());
+      }
+
+      // Append any newly selected media files
       newPostFiles.forEach((file) => {
         formData.append("media", file);
       });
 
-      const res = await axios.post(`${apiBase}/api/admin/host-post/create`, formData, {
+      const endpoint = editingPost
+        ? `${apiBase}/api/admin/host-post/update`
+        : `${apiBase}/api/admin/host-post/create`;
+      const method = editingPost ? axios.patch : axios.post;
+
+      const res = await method(endpoint, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
       if (res.data?.status) {
         toast.success(
-          `${newPostCategory === "exclusive" ? "Exclusive media" : "Discover post"} published successfully to ${selectedModel.name}'s feed!`
+          editingPost
+            ? "Post updated successfully!"
+            : `${newPostCategory === "exclusive" ? "Exclusive media" : "Discover post"} published successfully to ${selectedModel.name}'s feed!`
         );
-        setNewPostTitle("");
-        setNewPostDesc("");
-        setNewPostFiles([]);
-        setNewPostPreviews([]);
-        setShowAddPostModal(false);
+        resetPostModal();
         loadModelPosts(selectedModel.slug);
       } else {
-        toast.error(res.data?.message || "Failed to publish post");
+        toast.error(res.data?.message || "Failed to save post");
       }
     } catch (err: any) {
-      console.error("Publish post error:", err);
-      toast.error(err.response?.data?.message || err.message || "Failed to publish post");
+      console.error("Save post error:", err);
+      toast.error(err.response?.data?.message || err.message || "Failed to save post");
     } finally {
       setUploadingPost(false);
     }
@@ -1337,20 +1417,14 @@ const AiModelManage = () => {
               <div className="d-flex align-items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    setNewPostCategory("discover");
-                    setShowAddPostModal(true);
-                  }}
+                  onClick={() => openCreatePostModal("discover")}
                   className="btn btn-success btn-sm rounded-pill px-3 d-flex align-items-center gap-1 shadow-sm text-white"
                 >
                   <FaPlus size={11} /> Add Discover Post (Free)
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setNewPostCategory("exclusive");
-                    setShowAddPostModal(true);
-                  }}
+                  onClick={() => openCreatePostModal("exclusive")}
                   className="btn btn-warning btn-sm rounded-pill px-3 d-flex align-items-center gap-1 shadow-sm text-dark fw-bold"
                 >
                   <FaLock size={11} /> Add Exclusive Media (Paid)
@@ -1416,20 +1490,14 @@ const AiModelManage = () => {
                 <div className="d-flex justify-content-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setNewPostCategory("discover");
-                      setShowAddPostModal(true);
-                    }}
+                    onClick={() => openCreatePostModal("discover")}
                     className="btn btn-outline-success btn-sm rounded-pill px-3"
                   >
                     <FaPlus className="me-1" size={11} /> Add Discover Post
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setNewPostCategory("exclusive");
-                      setShowAddPostModal(true);
-                    }}
+                    onClick={() => openCreatePostModal("exclusive")}
                     className="btn btn-outline-warning btn-sm rounded-pill px-3 text-dark fw-semibold"
                   >
                     <FaLock className="me-1" size={11} /> Add Exclusive Media
@@ -1448,26 +1516,29 @@ const AiModelManage = () => {
                   return (
                     <div key={post._id} className="col-12 col-md-6 col-lg-4">
                       <div className="card h-100 border rounded-4 overflow-hidden shadow-sm bg-white d-flex flex-column">
-                        {/* Media container */}
-                        <div className="position-relative bg-dark" style={{ height: "240px" }}>
+                        {/* Media container — object-fit-contain so full image/video is visible without cropping */}
+                        <div
+                          className="position-relative d-flex align-items-center justify-content-center overflow-hidden"
+                          style={{ height: "320px", backgroundColor: "#0f172a" }}
+                        >
                           {post.type === "video" ? (
                             <video
                               key={currentMedia}
                               src={resolveMediaUrl(currentMedia)}
                               controls
-                              className="w-100 h-100 object-fit-cover"
+                              className="w-100 h-100 object-fit-contain"
                             />
                           ) : (
                             <img
                               key={currentMedia}
                               src={resolveMediaUrl(currentMedia)}
                               alt={post.title}
-                              className="w-100 h-100 object-fit-cover"
+                              className="w-100 h-100 object-fit-contain"
                             />
                           )}
 
-                          {/* Media Type & Carousel Badge (Top Left) */}
-                          <div className="position-absolute top-0 start-0 m-2 d-flex align-items-center gap-1">
+                          {/* Media Type, Carousel & Music Badges (Top Left) */}
+                          <div className="position-absolute top-0 start-0 m-2 d-flex flex-wrap align-items-center gap-1" style={{ zIndex: 2 }}>
                             <span
                               className="badge rounded-pill bg-dark bg-opacity-75 text-white d-flex align-items-center gap-1 shadow-sm"
                               style={{ fontSize: "11px" }}
@@ -1488,6 +1559,15 @@ const AiModelManage = () => {
                                 style={{ fontSize: "11px" }}
                               >
                                 <FaLayerGroup size={10} /> {currentSlide + 1}/{mediaList.length}
+                              </span>
+                            )}
+                            {post.musicUrl && (
+                              <span
+                                className="badge rounded-pill d-flex align-items-center gap-1 shadow-sm"
+                                style={{ fontSize: "11px", backgroundColor: "#ec4899", color: "#ffffff" }}
+                                title={post.musicTitle || "Background Music"}
+                              >
+                                <FaMusic size={10} /> {post.musicTitle ? (post.musicTitle.length > 14 ? `${post.musicTitle.slice(0, 14)}…` : post.musicTitle) : "Music"}
                               </span>
                             )}
                           </div>
@@ -1553,32 +1633,55 @@ const AiModelManage = () => {
                             <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
                               <h6 className="fw-bold text-dark mb-0 text-truncate">{post.title || "Untitled Moment"}</h6>
                               <span
-                                className={`badge rounded-pill text-uppercase ${
-                                  isExclusive ? "bg-warning bg-opacity-25 text-dark" : "bg-success bg-opacity-10 text-success"
-                                }`}
-                                style={{ fontSize: "10px" }}
+                                className="badge rounded-pill text-uppercase fw-semibold flex-shrink-0"
+                                style={{
+                                  fontSize: "10px",
+                                  backgroundColor: isExclusive ? "#fef3c7" : "#dcfce7",
+                                  color: isExclusive ? "#92400e" : "#15803d",
+                                }}
                               >
                                 {isExclusive ? "Exclusive" : "Discover"}
                               </span>
                             </div>
-                            <p className="text-muted small mb-3" style={{ minHeight: "36px", whiteSpace: "pre-line" }}>
+                            <p className="text-muted small mb-2" style={{ minHeight: "36px", whiteSpace: "pre-line" }}>
                               {post.description || "No caption added."}
                             </p>
+
+                            {/* Post-wise Likes & Comments Counts */}
+                            <div className="d-flex align-items-center gap-3 mb-2 py-1.5 px-2.5 rounded-3 bg-light border">
+                              <span className="d-flex align-items-center gap-1 fw-semibold text-danger" style={{ fontSize: "12px" }}>
+                                <FaHeart size={12} /> {post.likesCount ?? 0} Likes
+                              </span>
+                              <span className="d-flex align-items-center gap-1 fw-semibold text-primary" style={{ fontSize: "12px" }}>
+                                <FaCommentAlt size={11} /> {post.commentsCount ?? (Array.isArray(post.comments) ? post.comments.length : 0)} Comments
+                              </span>
+                            </div>
                           </div>
 
-                          <div className="pt-2 border-top d-flex align-items-center justify-content-between">
+                          <div className="pt-2 border-top d-flex align-items-center justify-content-between gap-2">
                             <small className="text-muted" style={{ fontSize: "11px" }}>
                               {new Date(post.createdAt).toLocaleDateString()}
                             </small>
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePost(post._id)}
-                              className="btn btn-outline-danger btn-sm rounded-pill px-3 py-1 d-flex align-items-center gap-1"
-                              style={{ fontSize: "12px" }}
-                              title="Delete post"
-                            >
-                              <FaTrashAlt size={11} /> Delete
-                            </button>
+                            <div className="d-flex align-items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openEditPostModal(post)}
+                                className="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 d-flex align-items-center gap-1"
+                                style={{ fontSize: "12px" }}
+                                title="Edit post"
+                              >
+                                <FaEdit size={11} /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePost(post._id)}
+                                className="btn btn-outline-danger btn-sm rounded-pill px-3 py-1 d-flex align-items-center gap-1"
+                                style={{ fontSize: "12px" }}
+                                title="Delete post"
+                              >
+                                <FaTrashAlt size={11} /> Delete
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -1611,17 +1714,17 @@ const AiModelManage = () => {
                       <FaPhotoVideo className="text-success" />
                     )}
                     <h6 className="modal-title fw-bold mb-0">
-                      {newPostCategory === "exclusive" ? "Add Exclusive Media (Paid)" : "Add Discover Post (Free)"} for {selectedModel.name}
+                      {editingPost
+                        ? `Edit Post — ${selectedModel.name}`
+                        : newPostCategory === "exclusive"
+                        ? `Add Exclusive Media (Paid) for ${selectedModel.name}`
+                        : `Add Discover Post (Free) for ${selectedModel.name}`}
                     </h6>
                   </div>
                   <button
                     type="button"
                     className="btn-close btn-close-white"
-                    onClick={() => {
-                      setShowAddPostModal(false);
-                      setNewPostPreviews([]);
-                      setNewPostFiles([]);
-                    }}
+                    onClick={resetPostModal}
                   />
                 </div>
 
@@ -1845,6 +1948,46 @@ const AiModelManage = () => {
                       </div>
                     )}
 
+                    {/* Existing Media Previews (Edit Mode) */}
+                    {editingPost && existingEditMediaUrls.length > 0 && (
+                      <div className="mb-3 p-3 bg-white rounded-3 border shadow-sm">
+                        <div className="small fw-bold text-dark mb-2 d-flex align-items-center justify-content-between">
+                          <span>Current Media ({existingEditMediaUrls.length})</span>
+                          <span className="text-muted fw-normal" style={{ fontSize: "11px" }}>
+                            You can upload more files above to append to this carousel
+                          </span>
+                        </div>
+                        <div className="d-flex gap-3 overflow-x-auto pb-1">
+                          {existingEditMediaUrls.map((mUrl, idx) => (
+                            <div
+                              key={idx}
+                              className="position-relative rounded-3 overflow-hidden border shadow-sm bg-dark flex-shrink-0"
+                              style={{ width: "100px", height: "120px" }}
+                            >
+                              {editingPost.type === "video" ? (
+                                <video src={resolveMediaUrl(mUrl)} className="w-100 h-100 object-fit-contain" />
+                              ) : (
+                                <img src={resolveMediaUrl(mUrl)} alt="Existing" className="w-100 h-100 object-fit-contain" />
+                              )}
+                              {existingEditMediaUrls.length + newPostFiles.length > 1 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-danger rounded-circle position-absolute top-0 end-0 m-1 p-0 d-flex align-items-center justify-content-center shadow"
+                                  style={{ width: "22px", height: "22px" }}
+                                  onClick={() =>
+                                    setExistingEditMediaUrls((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  title="Remove slide"
+                                >
+                                  <FaTimes size={10} />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Post Title */}
                     <div className="mb-3">
                       <label className="form-label fw-semibold small text-dark mb-1">Title / Headline</label>
@@ -1860,7 +2003,7 @@ const AiModelManage = () => {
                     </div>
 
                     {/* Post Description */}
-                    <div className="mb-1">
+                    <div className="mb-3">
                       <label className="form-label fw-semibold small text-dark mb-1">Caption / Description</label>
                       <textarea
                         rows={3}
@@ -1871,6 +2014,71 @@ const AiModelManage = () => {
                         onChange={(e) => setNewPostDesc(e.target.value)}
                       />
                     </div>
+
+                    {/* Instagram-style Background Music (for Photo / Carousel posts) */}
+                    {newPostType !== "video" && (
+                      <div className="p-3 rounded-3 border bg-white shadow-sm mb-1">
+                        <div className="d-flex align-items-center justify-content-between mb-2">
+                          <label className="form-label fw-bold small text-dark mb-0 d-flex align-items-center gap-2">
+                            <FaMusic className="text-danger" /> Background Music (Optional · Instagram Style)
+                          </label>
+                          {editingPost?.musicUrl && !removeExistingMusic && !newPostMusicFile && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRemoveExistingMusic(true);
+                                setNewPostMusicTitle("");
+                              }}
+                              className="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill"
+                              style={{ fontSize: "11px" }}
+                            >
+                              Remove Current Music
+                            </button>
+                          )}
+                        </div>
+
+                        {editingPost?.musicUrl && !removeExistingMusic && !newPostMusicFile && (
+                          <div className="mb-2 p-2 rounded-3 bg-light border d-flex flex-column gap-1">
+                            <span className="small fw-semibold text-dark">
+                              Current Track: {editingPost.musicTitle || "Background Music"}
+                            </span>
+                            <audio controls src={resolveMediaUrl(editingPost.musicUrl)} className="w-100" style={{ height: "34px" }} />
+                          </div>
+                        )}
+
+                        <div className="row g-2">
+                          <div className="col-12 col-md-6">
+                            <input
+                              type="file"
+                              accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                              className="form-control rounded-3 bg-light"
+                              style={{ padding: "7px 10px" }}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0] || null;
+                                setNewPostMusicFile(f);
+                                setRemoveExistingMusic(false);
+                                if (f && !newPostMusicTitle.trim()) {
+                                  setNewPostMusicTitle(f.name.replace(/\.[^/.]+$/, ""));
+                                }
+                              }}
+                            />
+                          </div>
+                          <div className="col-12 col-md-6">
+                            <input
+                              type="text"
+                              className="form-control rounded-3 bg-white"
+                              style={{ padding: "7px 12px" }}
+                              placeholder="Music / Song Name (e.g. Kesariya Lo-Fi)"
+                              value={newPostMusicTitle}
+                              onChange={(e) => setNewPostMusicTitle(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        <small className="text-muted d-block mt-1" style={{ fontSize: "11px" }}>
+                          Upload MP3/WAV/M4A audio — users viewing this photo or carousel on Shanaya&apos;s Discover/Exclusive feed will hear this music.
+                        </small>
+                      </div>
+                    )}
                   </div>
 
                   {/* Fixed Always-Visible Footer */}
@@ -1878,17 +2086,17 @@ const AiModelManage = () => {
                     <button
                       type="button"
                       className="btn btn-light border rounded-pill px-4 py-2 fw-medium"
-                      onClick={() => {
-                        setShowAddPostModal(false);
-                        setNewPostPreviews([]);
-                        setNewPostFiles([]);
-                      }}
+                      onClick={resetPostModal}
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      disabled={uploadingPost || newPostFiles.length === 0}
+                      disabled={
+                        uploadingPost ||
+                        (!editingPost && newPostFiles.length === 0) ||
+                        (Boolean(editingPost) && existingEditMediaUrls.length === 0 && newPostFiles.length === 0)
+                      }
                       className={`btn rounded-pill px-4 py-2 d-flex align-items-center gap-2 shadow-sm ${
                         newPostCategory === "exclusive" ? "btn-warning text-dark fw-bold" : "btn-primary fw-bold"
                       }`}
@@ -1896,7 +2104,11 @@ const AiModelManage = () => {
                       {uploadingPost ? (
                         <>
                           <div className="spinner-border spinner-border-sm" role="status"></div>
-                          Publishing...
+                          {editingPost ? "Saving..." : "Publishing..."}
+                        </>
+                      ) : editingPost ? (
+                        <>
+                          <FaCheck size={13} /> Save Changes
                         </>
                       ) : (
                         <>

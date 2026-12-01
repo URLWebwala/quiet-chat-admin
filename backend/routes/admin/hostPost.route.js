@@ -34,13 +34,15 @@ route.get("/list", async (req, res) => {
   }
 });
 
-// ─── ADMIN: Create a new post with file upload (Supports single or multi-media carousel) ───
+// ─── ADMIN: Create a new post with file upload (Supports single or multi-media carousel + optional background music) ───
 route.post("/create", upload.any(), async (req, res) => {
   try {
-    const { hostSlug, title, description, type, order, category, creditCost } = req.body;
+    const { hostSlug, title, description, type, order, category, creditCost, musicUrl, musicTitle } = req.body;
     if (!hostSlug) return res.status(400).json({ status: false, message: "hostSlug is required" });
 
-    const files = req.files && req.files.length > 0 ? req.files : (req.file ? [req.file] : []);
+    const allFiles = req.files && req.files.length > 0 ? req.files : (req.file ? [req.file] : []);
+    const musicFile = allFiles.find((f) => f.fieldname === "music");
+    const files = allFiles.filter((f) => f.fieldname !== "music");
     if (files.length === 0) return res.status(400).json({ status: false, message: "Media file (photo or video) is required" });
 
     const mediaUrls = files.map((f) => f.path);
@@ -62,6 +64,11 @@ route.post("/create", upload.any(), async (req, res) => {
     const postCategory = category === "exclusive" ? "exclusive" : "discover";
     const postCost = postCategory === "exclusive" ? Math.max(0, parseInt(creditCost, 10) || 0) : 0;
 
+    const resolvedMusicUrl = musicFile ? musicFile.path : String(musicUrl || "").trim();
+    const resolvedMusicTitle = resolvedMusicUrl
+      ? String(musicTitle || (musicFile ? musicFile.originalname.replace(/\.[^/.]+$/, "") : "Background Music")).trim()
+      : "";
+
     const post = new HostPost({
       hostSlug: hostSlug.toLowerCase().trim(),
       title: (title || "").trim(),
@@ -72,6 +79,8 @@ route.post("/create", upload.any(), async (req, res) => {
       type: mediaType === "video" ? "video" : "photo",
       category: postCategory,
       creditCost: postCost,
+      musicUrl: resolvedMusicUrl,
+      musicTitle: resolvedMusicTitle,
       order: order ? Number(order) : 0,
       isActive: true,
     });
@@ -84,20 +93,61 @@ route.post("/create", upload.any(), async (req, res) => {
   }
 });
 
-// ─── ADMIN: Update a post (title, description, order, isActive, category, creditCost) ───
-route.patch("/update", async (req, res) => {
+// ─── ADMIN: Update a post (title, description, order, isActive, category, creditCost, music, media) ───
+route.patch("/update", upload.any(), async (req, res) => {
   try {
     const postId = req.body.postId || req.body._id;
-    const { title, description, order, isActive, category, creditCost } = req.body;
+    const { title, description, order, isActive, category, creditCost, musicUrl, musicTitle, removeMusic, existingMediaUrls } = req.body;
     if (!postId) return res.status(400).json({ status: false, message: "postId required" });
 
     const update = {};
     if (title !== undefined) update.title = String(title).trim();
     if (description !== undefined) update.description = String(description).trim();
     if (order !== undefined) update.order = Number(order);
-    if (isActive !== undefined) update.isActive = Boolean(isActive);
-    if (category !== undefined) update.category = category === "exclusive" ? "exclusive" : "discover";
-    if (creditCost !== undefined) update.creditCost = Math.max(0, parseInt(creditCost, 10) || 0);
+    if (isActive !== undefined) update.isActive = isActive === "true" || isActive === true;
+    if (category !== undefined) {
+      update.category = category === "exclusive" ? "exclusive" : "discover";
+      if (update.category === "discover") update.creditCost = 0;
+    }
+    if (creditCost !== undefined && update.category !== "discover") {
+      update.creditCost = Math.max(0, parseInt(creditCost, 10) || 0);
+    }
+
+    const allFiles = Array.isArray(req.files) ? req.files : [];
+    const musicFile = allFiles.find((f) => f.fieldname === "music");
+    const mediaFiles = allFiles.filter((f) => f.fieldname !== "music");
+
+    if (removeMusic === "true" || removeMusic === true) {
+      update.musicUrl = "";
+      update.musicTitle = "";
+    } else if (musicFile) {
+      update.musicUrl = musicFile.path;
+      update.musicTitle = String(musicTitle || musicFile.originalname.replace(/\.[^/.]+$/, "")).trim();
+    } else if (musicUrl !== undefined) {
+      update.musicUrl = String(musicUrl).trim();
+      update.musicTitle = update.musicUrl ? String(musicTitle || "Background Music").trim() : "";
+    } else if (musicTitle !== undefined) {
+      update.musicTitle = String(musicTitle).trim();
+    }
+
+    if (mediaFiles.length > 0 || existingMediaUrls !== undefined) {
+      let keptUrls = [];
+      if (existingMediaUrls) {
+        try {
+          const parsed = typeof existingMediaUrls === "string" ? JSON.parse(existingMediaUrls) : existingMediaUrls;
+          if (Array.isArray(parsed)) keptUrls = parsed.filter(Boolean);
+        } catch {
+          // ignore parse errors
+        }
+      }
+      const newUrls = mediaFiles.map((f) => f.path);
+      const merged = [...keptUrls, ...newUrls];
+      if (merged.length > 0) {
+        update.mediaUrls = merged;
+        update.mediaUrl = merged[0];
+        update.isCarousel = merged.length > 1;
+      }
+    }
 
     const post = await HostPost.findByIdAndUpdate(postId, update, { new: true });
     return res.status(200).json({ status: true, message: "Post updated", post });
