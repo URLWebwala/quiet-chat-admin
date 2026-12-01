@@ -1647,14 +1647,36 @@ const AiModelManage = () => {
                               {post.description || "No caption added."}
                             </p>
 
-                            {/* Post-wise Likes & Comments Counts */}
-                            <div className="d-flex align-items-center gap-3 mb-2 py-1.5 px-2.5 rounded-3 bg-light border">
-                              <span className="d-flex align-items-center gap-1 fw-semibold text-danger" style={{ fontSize: "12px" }}>
-                                <FaHeart size={12} /> {post.likesCount ?? 0} Likes
-                              </span>
-                              <span className="d-flex align-items-center gap-1 fw-semibold text-primary" style={{ fontSize: "12px" }}>
-                                <FaCommentAlt size={11} /> {post.commentsCount ?? (Array.isArray(post.comments) ? post.comments.length : 0)} Comments
-                              </span>
+                            {/* Post-wise Likes & Comments Mini Stat Cards */}
+                            <div className="row g-2 mb-3">
+                              <div className="col-6">
+                                <div
+                                  className="d-flex align-items-center gap-2 rounded-3 px-3 py-2 border"
+                                  style={{ backgroundColor: "#fff1f2", borderColor: "#fecdd3" }}
+                                >
+                                  <FaHeart className="text-danger flex-shrink-0" size={14} />
+                                  <div className="lh-1">
+                                    <div className="fw-bold text-dark" style={{ fontSize: "14px" }}>
+                                      {post.likesCount ?? 0}
+                                    </div>
+                                    <div className="text-muted" style={{ fontSize: "11px" }}>Likes</div>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="col-6">
+                                <div
+                                  className="d-flex align-items-center gap-2 rounded-3 px-3 py-2 border"
+                                  style={{ backgroundColor: "#eff6ff", borderColor: "#bfdbfe" }}
+                                >
+                                  <FaCommentAlt className="text-primary flex-shrink-0" size={13} />
+                                  <div className="lh-1">
+                                    <div className="fw-bold text-dark" style={{ fontSize: "14px" }}>
+                                      {post.commentsCount ?? (Array.isArray(post.comments) ? post.comments.length : 0)}
+                                    </div>
+                                    <div className="text-muted" style={{ fontSize: "11px" }}>Comments</div>
+                                  </div>
+                                </div>
+                              </div>
                             </div>
                           </div>
 

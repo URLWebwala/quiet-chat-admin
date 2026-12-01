@@ -2990,7 +2990,7 @@ export default function App() {
                                     [post._id]: (activeIdx + 1) % mediaList.length,
                                   }));
                                 }}
-                                className="absolute right-14 top-1/2 -translate-y-1/2 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md border border-white/15 transition hover:bg-black/85 active:scale-95 pointer-events-auto"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-30 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md border border-white/15 transition hover:bg-black/85 active:scale-95 pointer-events-auto"
                                 aria-label="Next image"
                               >
                                 <ChevronRight size={18} />
