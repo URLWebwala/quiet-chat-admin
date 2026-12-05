@@ -25,12 +25,46 @@ function generateOtp() {
 }
 
 /**
+ * Demo-only fixed OTP bypass.
+ * Active ONLY when DEMO_OTP_ENABLED=true in the environment. It never ships a
+ * production backdoor by default: set DEMO_OTP_ENABLED=false (or remove it) in
+ * the real production env. For the matched number no SMS is sent and the fixed
+ * DEMO_OTP_CODE is accepted; every other number keeps the real Fast2SMS flow.
+ */
+function getDemoOtpConfig() {
+  const enabled = String(process.env.DEMO_OTP_ENABLED || "").trim().toLowerCase() === "true";
+  if (!enabled) return null;
+  const phone = normalizePhone(process.env.DEMO_OTP_PHONE);
+  const code = String(process.env.DEMO_OTP_CODE || "").trim();
+  if (!phone || !code) return null;
+  return { phone, code };
+}
+
+/**
  * POST /api/client/sms/requestOtp
  * Body: { "phone": "+919876543210" }
  */
 exports.requestOtp = async (req, res) => {
   let phoneKey = null;
   try {
+    const phone = normalizePhone(req.body?.phone);
+    if (!phone) {
+      return res.status(200).json({ status: false, message: "Valid phone is required." });
+    }
+
+    phoneKey = phone;
+
+    // Demo-only: fixed OTP for one number, no SMS sent. Inactive unless DEMO_OTP_ENABLED=true.
+    const demo = getDemoOtpConfig();
+    if (demo && demo.phone === phoneKey) {
+      return res.status(200).json({
+        status: true,
+        message: "Demo OTP ready.",
+        demo: true,
+        expiresInSeconds: Math.floor(phoneOtpStore.OTP_TTL_MS / 1000),
+      });
+    }
+
     const s = (await Setting.findOne().sort({ createdAt: -1 }).lean()) || global.settingJSON;
     if (s) {
       global.settingJSON = s;
@@ -38,13 +72,6 @@ exports.requestOtp = async (req, res) => {
     if (!s?.fast2smsEnabled) {
       return res.status(200).json({ status: false, message: "SMS OTP is not enabled on the server." });
     }
-
-    const phone = normalizePhone(req.body?.phone);
-    if (!phone) {
-      return res.status(200).json({ status: false, message: "Valid phone is required." });
-    }
-
-    phoneKey = phone;
 
     if (!phoneOtpStore.canRequest(phoneKey)) {
       return res.status(200).json({
@@ -160,14 +187,6 @@ exports.requestOtp = async (req, res) => {
  */
 exports.verifyOtp = async (req, res) => {
   try {
-    const s = (await Setting.findOne().sort({ createdAt: -1 }).lean()) || global.settingJSON;
-    if (s) {
-      global.settingJSON = s;
-    }
-    if (!s?.fast2smsEnabled) {
-      return res.status(200).json({ status: false, message: "SMS OTP is not enabled on the server." });
-    }
-
     const phone = normalizePhone(req.body?.phone);
     const otp = req.body?.otp;
     if (!phone || otp === undefined || otp === null || String(otp).trim() === "") {
@@ -175,8 +194,25 @@ exports.verifyOtp = async (req, res) => {
     }
 
     const phoneKey = phone;
-    if (!phoneOtpStore.verifyAndConsume(phoneKey, String(otp).trim())) {
-      return res.status(200).json({ status: false, message: "Invalid or expired OTP." });
+
+    // Demo-only: accept fixed OTP for one number. Inactive unless DEMO_OTP_ENABLED=true.
+    const demo = getDemoOtpConfig();
+    const isDemoPhone = demo && demo.phone === phoneKey;
+    if (isDemoPhone) {
+      if (String(otp).trim() !== demo.code) {
+        return res.status(200).json({ status: false, message: "Invalid or expired OTP." });
+      }
+    } else {
+      const s = (await Setting.findOne().sort({ createdAt: -1 }).lean()) || global.settingJSON;
+      if (s) {
+        global.settingJSON = s;
+      }
+      if (!s?.fast2smsEnabled) {
+        return res.status(200).json({ status: false, message: "SMS OTP is not enabled on the server." });
+      }
+      if (!phoneOtpStore.verifyAndConsume(phoneKey, String(otp).trim())) {
+        return res.status(200).json({ status: false, message: "Invalid or expired OTP." });
+      }
     }
 
     const dbUser = await User.findOne({ phone, loginType: LOGIN_TYPE_PHONE }).select("firebaseUid").lean();
