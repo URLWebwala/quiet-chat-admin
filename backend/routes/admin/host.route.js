@@ -74,6 +74,9 @@ route.get("/getAiHostsWithMedia", checkAccessWithSecretKey(), HostController.get
 //save host media
 route.post("/saveHostMedia", checkAccessWithSecretKey(), HostController.saveHostMedia);
 
+//toggle AI Model active/inactive status (syncs Python AI + MongoDB)
+route.post("/toggleAiModelStatus", checkAccessWithSecretKey(), HostController.toggleAiModelStatus);
+
 //admin force-end host live stream
 route.post("/terminateHostLive", checkAccessWithSecretKey(), HostController.terminateHostLive);
 

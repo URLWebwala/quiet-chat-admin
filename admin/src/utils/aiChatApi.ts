@@ -568,6 +568,16 @@ export const updateAiHost = async (hostId: string, hostData: any): Promise<any> 
   }
 };
 
+export const toggleAiModelStatus = async (payload: {
+  id?: string;
+  hostId?: string | null;
+  name?: string;
+  is_active: boolean;
+}): Promise<any> => {
+  const { apiInstanceFetch } = await import("@/utils/ApiInstance");
+  return apiInstanceFetch.post("api/admin/host/toggleAiModelStatus", payload);
+};
+
 export const deleteAiHost = async (hostId: string): Promise<boolean> => {
   try {
     await aiClient.delete(`/hosts/${hostId}`);

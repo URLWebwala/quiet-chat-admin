@@ -1358,6 +1358,7 @@ exports.fetchHostList = async (req, res) => {
       ...rateFilter,
       status: 2,
       isFake: hostType === 1 ? false : true,
+      ...(hostType === 2 ? { isExpert: { $ne: true }, isModel: { $ne: true } } : {}),
       ...(countryFilter ? { country: countryFilter } : {}),
       ...(genderFilter && genderFilter !== "all" ? { gender: { $regex: new RegExp(`^${genderFilter}$`, "i") } } : {}),
       ...(languagesFilter.length
@@ -2235,10 +2236,10 @@ exports.getAiHostsWithMedia = async (req, res) => {
       aiHosts = aiHosts.filter((h) => (h.flavor || "").toLowerCase() === flavor.toLowerCase());
     }
 
-    // Merge media and custom rates from MongoDB Host collection
+    // Merge media and custom rates from MongoDB Host collection (exclude AI Experts)
     const activeHostMap = new Map();
-    const hosts = await Host.find({ isFake: true }).select(
-      "name image profileVideo video liveVideo chatRate useCustomCallRates isExpert helpedCount rating uniqueId flavor"
+    const hosts = await Host.find({ isFake: true, isExpert: { $ne: true } }).select(
+      "name image profileVideo video liveVideo chatRate useCustomCallRates isExpert isModel isBlock helpedCount rating uniqueId flavor"
     );
     for (const host of hosts) {
       if (host.name) {
@@ -2246,11 +2247,17 @@ exports.getAiHostsWithMedia = async (req, res) => {
       }
     }
 
+    const matchedIdsToTag = [];
     aiHosts = aiHosts.map((h) => {
       const dbHost = activeHostMap.get((h.name || "").toLowerCase().trim());
+      if (dbHost && !dbHost.isModel) {
+        matchedIdsToTag.push(dbHost._id);
+      }
       const effectiveRates = dbHost ? resolveHostCallRates(dbHost, global.settingJSON) : { chatRate: h.chatRate ?? h.chat_rate ?? 5 };
+      const effectiveActive = dbHost?.isBlock === true ? false : h.is_active !== false;
       return {
         ...h,
+        is_active: effectiveActive,
         hostId: dbHost?._id || null,
         uniqueId: dbHost?.uniqueId || null,
         chatRate: effectiveRates.chatRate,
@@ -2268,6 +2275,10 @@ exports.getAiHostsWithMedia = async (req, res) => {
         videoList: dbHost?.video || [],
       };
     });
+
+    if (matchedIdsToTag.length > 0) {
+      Host.updateMany({ _id: { $in: matchedIdsToTag } }, { $set: { isModel: true, isExpert: false } }).catch(() => {});
+    }
 
     return res.status(200).json({
       status: true,
@@ -2325,11 +2336,14 @@ exports.saveHostMedia = async (req, res) => {
         name,
         isFake: true,
         isExpert: false,
+        isModel: true,
         gender: gender || "female",
         uniqueId,
       });
     }
 
+    host.isModel = true;
+    host.isExpert = false;
     host.name = name;
     if (surname !== undefined) host.surname = surname;
     if (age !== undefined && age !== null) host.age = Number(age);
@@ -2358,6 +2372,68 @@ exports.saveHostMedia = async (req, res) => {
     return res.status(200).json({ status: true, message: "Host media and rates saved successfully", host });
   } catch (err) {
     console.error("saveHostMedia error:", err);
+    return res.status(500).json({ status: false, message: err.message });
+  }
+};
+
+exports.toggleAiModelStatus = async (req, res) => {
+  try {
+    const { id, hostId, name, is_active } = req.body;
+    const nextActive = Boolean(is_active);
+    const { createAIHeaders, DATING_AI_BASE_URL } = require("../../util/aiConfig");
+    const axios = require("axios");
+
+    // 1. Update Python AI service (/api/hosts/:id)
+    if (id) {
+      try {
+        const getHeaders = createAIHeaders("GET", `/api/hosts/${id}`);
+        const existingRes = await axios.get(`${DATING_AI_BASE_URL}/api/hosts/${id}`, {
+          headers: getHeaders,
+          timeout: 8000,
+        });
+        const existingHost = existingRes.data || {};
+        const putHeaders = createAIHeaders("PUT", `/api/hosts/${id}`);
+        await axios.put(
+          `${DATING_AI_BASE_URL}/api/hosts/${id}`,
+          { ...existingHost, is_active: nextActive },
+          { headers: putHeaders, timeout: 8000 }
+        );
+      } catch (pyErr) {
+        console.warn("Python AI host toggle warning:", pyErr?.response?.data || pyErr.message);
+      }
+    }
+
+    // 2. Sync MongoDB Host record (isBlock, isOnline, isModel)
+    let dbHost = null;
+    if (hostId && mongoose.Types.ObjectId.isValid(hostId)) {
+      dbHost = await Host.findById(hostId);
+    }
+    if (!dbHost && name) {
+      const firstName = String(name).trim().split(" ")[0];
+      dbHost = await Host.findOne({
+        $or: [
+          { name: { $regex: new RegExp(`^${String(name).trim()}$`, "i") } },
+          { name: { $regex: new RegExp(`^${firstName}$`, "i") } },
+        ],
+        isFake: true,
+        isExpert: { $ne: true },
+      });
+    }
+
+    if (dbHost) {
+      dbHost.isBlock = !nextActive;
+      dbHost.isOnline = nextActive;
+      dbHost.isModel = true;
+      await dbHost.save();
+    }
+
+    return res.status(200).json({
+      status: true,
+      message: `AI Model "${name || id}" is now ${nextActive ? "Active" : "Inactive"}.`,
+      is_active: nextActive,
+    });
+  } catch (err) {
+    console.error("toggleAiModelStatus error:", err);
     return res.status(500).json({ status: false, message: err.message });
   }
 };

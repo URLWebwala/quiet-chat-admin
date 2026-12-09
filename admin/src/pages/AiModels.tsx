@@ -11,7 +11,7 @@ import {
   AiHostPersona,
   fetchAiHosts,
   deleteAiHost,
-  updateAiHost,
+  toggleAiModelStatus,
   fetchHostImportPrompt,
   importAiHosts,
   updateHostChatRate,
@@ -175,17 +175,22 @@ const AiModels = () => {
 
   // Toggle Active Status
   const handleToggleActive = async (host: AiHostPersona) => {
-    const hostId = host.id || host._id;
-    if (!hostId) return;
+    const modelId = host.id || host._id;
+    if (!modelId) return;
     const nextState = host.is_active === false ? true : false;
     try {
-      await updateAiHost(hostId, { is_active: nextState });
+      await toggleAiModelStatus({
+        id: modelId,
+        hostId: (host as any).hostId || null,
+        name: host.name,
+        is_active: nextState,
+      });
       toast.success(
         `AI Model "${host.name}" is now ${nextState ? "Active" : "Inactive"}.`
       );
       setHosts((prev) =>
         prev.map((h) =>
-          (h.id || h._id) === hostId ? { ...h, is_active: nextState } : h
+          (h.id || h._id) === modelId ? { ...h, is_active: nextState } : h
         )
       );
     } catch (err: any) {
