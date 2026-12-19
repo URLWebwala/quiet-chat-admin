@@ -225,34 +225,55 @@ exports.createCashfreeOrderSession = async (req, res) => {
       return res.status(200).json({ status: false, message: "coinPlanId is required" });
     }
 
-    const [user, coinPlan, setting] = await Promise.all([
+    const VipPlan = require("../../models/vipPlan.model");
+    const [user, coinPlan, vipPlan, setting] = await Promise.all([
       User.findById(req.user.userId).lean(),
       CoinPlan.findById(coinPlanId).lean(),
+      VipPlan.findById(coinPlanId).lean(),
       Setting.findOne({}).lean(),
     ]);
 
-    if (!user || !coinPlan || !setting) {
+    const selectedPlan = coinPlan || vipPlan;
+    if (!user || !selectedPlan || !setting) {
       return res.status(200).json({ status: false, message: "Required data not found" });
     }
 
-    const isProduction = setting.cashfreeSelectedEnv === "production";
-    const clientId = isProduction ? setting.cashfreeProdClientId : setting.cashfreeTestClientId;
-    const clientSecret = isProduction ? setting.cashfreeProdClientSecret : setting.cashfreeTestClientSecret;
+    const isProduction = (setting.cashfreeSelectedEnv || "sandbox") === "production";
+    let clientId = String(
+      isProduction
+        ? (setting.cashfreeProdClientId || setting.cashfreeClientId || "")
+        : (setting.cashfreeTestClientId || setting.cashfreeClientId || "")
+    ).trim();
+    let clientSecret = String(
+      isProduction
+        ? (setting.cashfreeProdClientSecret || setting.cashfreeClientSecret || "")
+        : (setting.cashfreeTestClientSecret || setting.cashfreeClientSecret || "")
+    ).trim();
+    if (clientId.toLowerCase().startsWith("cfsk_") && !clientSecret.toLowerCase().startsWith("cfsk_")) {
+      const tmp = clientId;
+      clientId = clientSecret;
+      clientSecret = tmp;
+    }
     const apiBase = isProduction ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg";
+
+    const rawPhone = String(user.phone || user.mobileNumber || "").replace(/\D/g, "");
+    const customerPhone = rawPhone.length >= 10 ? rawPhone.slice(-10) : "9876543210";
+    const rawEmail = String(user.email || "").trim();
+    const customerEmail = rawEmail && rawEmail.includes("@") ? rawEmail : "customer@quietchat.in";
 
     const orderId = `order_${new Date().getTime()}_${user._id.toString().slice(-4)}`;
 
     const response = await axios.post(
       `${apiBase}/orders`,
       {
-        order_amount: coinPlan.price,
+        order_amount: selectedPlan.price,
         order_currency: "INR",
         order_id: orderId,
         customer_details: {
           customer_id: user._id.toString(),
           customer_name: user.name || "Customer",
-          customer_email: user.email || "customer@example.com",
-          customer_phone: user.mobileNumber || "9999999999",
+          customer_email: customerEmail,
+          customer_phone: customerPhone,
         },
         order_meta: {
           notify_url: "https://admin.quietchat.in/api/client/coinPlan/cashfreeWebhook",
@@ -272,7 +293,10 @@ exports.createCashfreeOrderSession = async (req, res) => {
     return res.status(200).json({
       status: true,
       message: "Order session created successfully",
-      data: response.data,
+      data: {
+        ...response.data,
+        isSandbox: !isProduction,
+      },
     });
   } catch (error) {
     console.error("Cashfree Error:", error.response?.data || error.message);
